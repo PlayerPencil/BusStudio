@@ -135,12 +135,19 @@ sealed partial class Studio
                 await Check("!document.body.innerText.includes('虚拟 CAN')");
                 await Check("document.querySelector('header .exit').getBoundingClientRect().right<=innerWidth+1 && document.querySelector('.brand').getBoundingClientRect().left>=0");
                 await Check("document.querySelector('.tabs').scrollWidth<=document.querySelector('.tabs').clientWidth+1");
+                if(key is "tool-can" or "tool-serial" or "tool-network"){
+                    await Check("document.querySelector('.settings-pane').offsetWidth===0 && document.querySelector('.terminal textarea').offsetHeight>=75");
+                    await web.ExecuteScriptAsync("document.querySelector('nav button:nth-child(2)').click()");
+                    await Check("document.querySelector('.settings-pane').offsetWidth>0 && !document.querySelector('.terminal').offsetWidth");
+                    await Capture(key+"-settings");
+                    if(key=="tool-can")await web.ExecuteScriptAsync("document.querySelector('nav button').click()");
+                }
                 if(key=="tool-serial"){
                     await Check("!!document.querySelector('.port-picker select') && !!document.querySelector('[aria-label=刷新串口]')");
                     await web.ExecuteScriptAsync("document.querySelector('[aria-label=刷新串口]').click()");
                     await Check("Array.from(document.querySelectorAll('.port-picker option')).every(o=>o.disabled||o.text.includes(' — '))");
                     await Check("document.querySelector('.toast')?.innerText.includes('串口已刷新')");
-                    await web.ExecuteScriptAsync("document.querySelector('.toast').click()");
+                    await web.ExecuteScriptAsync("document.querySelector('.toast').click();document.querySelector('nav button').click()");
                 }
                 if(key=="tool-master"){
                     await web.ExecuteScriptAsync("document.querySelector('.tool-connect').click()");
@@ -149,7 +156,16 @@ sealed partial class Studio
                     await web.ExecuteScriptAsync("document.querySelector('dialog .modalhead button').click()");
                 }
                 if(key=="tool-can"){
-                    await Check("!!document.querySelector('.summary')");
+                    await Check("!!document.querySelector('.summary') && document.querySelector('.id-box b').innerText==='0x'");
+                    await web.ExecuteScriptAsync("document.querySelector('.split').dispatchEvent(new MouseEvent('dblclick'))");
+                    await web.ExecuteScriptAsync("document.querySelector('.split').dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowUp'}))");
+                    await Check("document.querySelector('.split').getAttribute('aria-valuenow')==='49'");
+                    await web.ExecuteScriptAsync("document.querySelector('.split').dispatchEvent(new MouseEvent('dblclick'))");
+                    await Check("document.querySelector('.split').getAttribute('aria-valuenow')==='46'");
+                    await web.ExecuteScriptAsync("(()=>{let e=document.querySelector('.canid');e.value='0x7ab';e.dispatchEvent(new Event('input'));document.querySelector('nav button:nth-child(2)').click()})()");
+                    await Check("document.querySelector('.settings-pane').offsetWidth>0");
+                    await web.ExecuteScriptAsync("document.querySelector('nav button').click()");
+                    await Check("document.querySelector('.canid').value==='7AB' && document.querySelector('.queue').innerText.includes('0x7AB')");
                     active.Log(new("23:59:59.990","RX","0x181 CAN STD","0102"));
                     active.Log(new("00:00:00.010","RX","0x181 CAN STD","0304"));
                     await Check("document.querySelector('.summary tbody')?.rows.length===1 && document.querySelector('.summary tbody tr')?.cells[5].innerText==='20' && document.querySelector('.summary tbody tr')?.cells[6].innerText==='2'");

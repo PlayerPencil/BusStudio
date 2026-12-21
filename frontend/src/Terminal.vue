@@ -16,6 +16,23 @@ const direction=ref(''),needle=ref(''),idText=ref(''),frameType=ref(''),rxMode=r
 const peer=ref(''),interval=ref(1000),count=ref(0),error=ref(''),tip=ref(''),idx=ref(0),batch=ref(false)
 const commands=ref<Command[]>([])
 const current=computed(()=>commands.value[idx.value])
+const hexId=computed({
+ get:()=>current.value.id.replace(/^0x/i,'').toUpperCase(),
+ set:(s:string)=>{current.value.id=s.trim().replace(/^0x/i,'').toUpperCase()}
+})
+const splitKey='busstudio:terminal:sendHeight'
+const sendHeight=ref(46)
+function resize(percent:number){
+ sendHeight.value=Math.max(32,Math.min(65,Math.round(percent)))
+ try{localStorage.setItem(splitKey,String(sendHeight.value))}catch{}
+}
+try{const saved=Number(localStorage.getItem(splitKey));if(saved>=32&&saved<=65)sendHeight.value=saved}catch{}
+function drag(e:PointerEvent){
+ const el=e.currentTarget as HTMLElement
+ if(!el.hasPointerCapture(e.pointerId))return
+ const box=el.parentElement!.getBoundingClientRect()
+ resize((box.bottom-e.clientY)*100/box.height)
+}
 const key=()=> 'busstudio:commands:v1:'+family.value
 function load(){
   let saved:Command[]=[]
@@ -167,7 +184,7 @@ function transmit(cyclic:boolean){
 }
 </script>
 <template>
-<div class="terminal">
+<div class="terminal" :style="{'--send-height':sendHeight+'%'}">
 <section class="surface monitor">
   <div class="line bar">
     <h3><Radio/>{{can?'总线监视':network?'网络会话':'串口终端'}}</h3>
@@ -184,7 +201,7 @@ function transmit(cyclic:boolean){
     <div class="switch" v-if="serial"><button :class="{active:asText}" @click="asText=true">文本</button><button :class="{active:!asText}" @click="asText=false;stream=false;direction=''">列表</button></div>
     <select v-model="direction" aria-label="方向" :disabled="stream"><option value="">全部方向</option><option value="RX">接收</option><option value="TX">发送</option></select>
     <template v-if="can">
-      <input v-model="idText" class="idfilter" :class="{invalid:filterId===false}" placeholder="ID · 123 或 100-1FF" title="以十六进制输入 CAN ID 或范围">
+      <input v-model="idText" class="idfilter" :class="{invalid:filterId===false}" placeholder="0x123 或 0x100-0x1FF" title="以十六进制输入 CAN ID 或范围">
       <select v-model="frameType" aria-label="帧类型"><option value="">全部帧</option><option value="STD">标准帧</option><option value="EXT">扩展帧</option><option value="FD">CAN FD</option><option value="RTR">远程帧</option></select>
     </template>
     <template v-else>
@@ -224,6 +241,9 @@ function transmit(cyclic:boolean){
     <button v-if="selection&&!stream" @click="use(selection)">载入发送区</button><span v-else-if="!stream">双击报文可复用</span>
   </div>
 </section>
+<div class="split" role="separator" tabindex="0" aria-label="调整发送区高度" aria-orientation="horizontal" :aria-valuenow="sendHeight" aria-valuemin="32" aria-valuemax="65"
+ title="拖动调整发送区高度，双击恢复默认" @pointerdown.prevent="($event.currentTarget as HTMLElement).setPointerCapture($event.pointerId)" @pointermove="drag"
+ @keydown.up.prevent="resize(sendHeight+3)" @keydown.down.prevent="resize(sendHeight-3)" @dblclick="resize(46)"></div>
 <section class="surface composer">
   <div class="line bar">
     <h3><Send/>{{can?'发送帧':network?'发送数据':'发送区'}}</h3>
@@ -239,14 +259,14 @@ function transmit(cyclic:boolean){
     <div class="queue">
       <div v-for="(cmd,i) in commands" :class="{active:i===idx}">
         <input v-if="batch" type="checkbox" v-model="cmd.enabled" :aria-label="'启用指令 '+(i+1)">
-        <button class="flat" @click="idx=i"><small>{{can?'0x'+cmd.id.replace(/^0x/i,''):String(i+1).padStart(2,'0')}}</small><span>{{cmd.title||cmd.data||'未命名指令'}}</span></button>
+        <button class="flat" @click="idx=i"><small>{{can?'0x'+cmd.id.replace(/^0x/i,'').toUpperCase():String(i+1).padStart(2,'0')}}</small><span>{{cmd.title||cmd.data||'未命名指令'}}</span></button>
       </div>
     </div>
     <div class="payload">
       <div class="line">
         <input class="grow" v-model="current.title" placeholder="指令名称（可选）" maxlength="48">
         <template v-if="can">
-          <label>ID<input class="canid" aria-label="CAN ID" placeholder="HEX" v-model.trim="current.id" maxlength="10"></label>
+          <label>CAN ID<span class="id-box"><b>0x</b><input class="canid" aria-label="CAN ID" spellcheck="false" placeholder="123" v-model="hexId" maxlength="10"></span></label>
           <select v-model="current.extended" aria-label="帧格式"><option :value="false">标准帧</option><option :value="true">扩展帧</option></select>
           <label v-if="!config.fd"><input type="checkbox" v-model="current.remote">远程帧</label>
           <span v-else>CAN FD</span>
@@ -322,4 +342,22 @@ pre{padding:0 14px}.chosen td{background:var(--soft)}.TX,.RX{gap:4px;font-weight
 .summary td{width:auto;white-space:nowrap}.summary td:nth-child(5){width:100%;white-space:pre-wrap;overflow-wrap:anywhere;min-width:100px}.summary td:nth-child(2){display:table-cell}
 th{background:var(--bg);white-space:nowrap}td,th{padding:6px 9px}
 @container(max-width:820px){.bar,.filter,.bottom{padding-inline:10px}.monitor .bottom{gap:8px}.terminal button{font-size:12px;padding-inline:6px}.terminal input[type=number]{width:68px}.idfilter{width:125px}.editor{padding-inline:10px;grid-template-columns:118px minmax(0,1fr)}.terminal .bar button svg{display:none}.line{gap:5px}.terminal select{padding-inline:5px}.filter .grow{min-width:85px}.monitor .bottom>span:last-child{display:none}}
+.terminal{min-height:485px;grid-template-rows:minmax(218px,1fr) 12px clamp(235px,var(--send-height),calc(100% - 230px))}
+.terminal .monitor,.terminal .composer{border:1px solid var(--line);border-radius:10px;min-height:0}
+.split{cursor:row-resize;touch-action:none;display:grid;place-items:center;user-select:none}
+.split:after{content:'';width:58px;height:4px;background:var(--line);border-radius:4px}
+.split:hover:after,.split:focus-visible:after,.split:active:after{background:var(--brand)}
+.composer{overflow:auto}.composer .editor{flex:1;min-height:130px;grid-template-columns:clamp(205px,24%,380px) minmax(0,1fr);gap:16px}
+.composer .queue{height:auto;min-height:0;overflow:auto;padding:6px;display:flex;flex-direction:column;gap:4px}
+.queue>div{flex:none}.composer .queue button{font-size:15px;min-height:38px;gap:12px}.queue small{font:600 14px Consolas;color:var(--brand)}
+.composer .bar h3{font-size:16px}.composer .bar button,.composer .bottom button{font-size:14px;min-height:34px}
+.composer .payload{gap:10px;min-height:0}.composer .payload textarea{font-size:16px;padding:12px 14px;line-height:1.6;resize:none;min-height:75px}
+.composer .payload input,.composer .payload select{height:36px;font-size:14px}
+.composer .line label{font-size:13px}.composer .bottom .primary{min-width:104px}
+.id-box{display:flex;align-items:center;padding-left:11px;border:1px solid var(--line);border-radius:6px;background:var(--bg);gap:1px}
+.id-box b{color:var(--brand);font:600 16px Consolas}
+.id-box:focus-within{outline:2px solid var(--brand)}
+.composer .id-box .canid{padding:0 5px 0 0;width:88px;border:none;height:34px;outline:none;font:600 16px Consolas}
+.idfilter{width:180px}
+@container(max-width:950px){.composer .editor{grid-template-columns:180px minmax(0,1fr);gap:9px}.composer .payload .grow{min-width:80px}.composer .queue button{font-size:13px}.composer .payload input,.composer .payload select{font-size:13px}}
 </style>

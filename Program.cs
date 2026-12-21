@@ -59,7 +59,7 @@ sealed partial class Studio : Form
         MaximumSize=Size.Empty;
         MinimumSize=new(880,580);
         var area=Screen.PrimaryScreen!.WorkingArea;
-        Size=new(Math.Min(area.Width,1500),Math.Min(area.Height,940));
+        Size=new(Math.Min(area.Width,1760),Math.Min(area.Height,1080));
         if(smoke){Opacity=0;ShowInTaskbar=false;}
         Padding=new(4);
         Controls.Add(view);

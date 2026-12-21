@@ -83,8 +83,15 @@ function connect(){
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;background:var(--bg);border-radius:8px}
 .modes button{font-size:12px;border:0;background:transparent;padding:8px 2px;color:var(--muted)}.modes .active{background:var(--panel);box-shadow:0 1px 4px #1527351c;color:var(--brand);font-weight:600}
 .port-field{display:grid;gap:7px;min-width:0}.port-picker{display:flex;gap:6px;min-width:0}.port-picker select{flex:1;text-overflow:ellipsis;padding-inline:6px}.port-picker button{padding:0;width:34px;flex:none;color:var(--brand)}
-.inline{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 9px}.inline .wide-if-inline,.inline label:has([type=text]),.inline label:has([type=number][max="65535"]),.inline label:has(input:not([type])){grid-column:1/-1}
-.inline label,.inline .port-field label{font-size:12px;gap:5px}.inline input,.inline select{height:33px;padding:5px 6px;border-color:var(--line);background:var(--panel);font-size:13px}
-.inline .discovery{font-size:12px}.inline .discovery button{padding:5px 7px}.inline .discovery small{font-size:12px;line-height:1.6}.inline .discovery>.flex{flex-wrap:nowrap}
-.inline[inert]{opacity:.8}.inline label:has(select[aria-label]),.inline label.adapter{grid-column:1/-1}
+.inline{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;max-width:none}
+.inline .modes{grid-template-columns:repeat(4,1fr)}
+.inline .modes button{font-size:14px}
+.inline label,.inline .port-field label{font-size:14px}
+.inline .port-display{grid-template-columns:auto 1fr;gap:14px;align-items:center;font-size:14px;padding:10px 28px 10px 12px}
+.inline .port-picker button{width:42px}
+.inline input,.inline select{height:42px;padding:8px 12px;border-color:var(--line);background:var(--panel);font-size:14px}
+.inline .port-select select{height:100%}
+.inline .discovery{font-size:14px;background:var(--bg);padding:14px;border-radius:9px}
+.inline .discovery small{font-size:13px;line-height:1.6}
+.inline[inert]{opacity:.8}.inline label.adapter{grid-column:1/-1}
 </style>
