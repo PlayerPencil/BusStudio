@@ -1,0 +1,30 @@
+using System.Text.Json.Nodes;
+using System.Security.Cryptography;
+Directory.SetCurrentDirectory(args[0]);
+var pk=JsonNode.Parse(File.ReadAllText("update-trust.json"))!["publicKey"]!.ToString();
+foreach (bool runtime in new[]{false,true}){
+    string prefix=runtime?"device/":"signed/";
+    var meta=File.ReadAllBytes(prefix+"release.json");
+    var sig=File.ReadAllBytes(prefix+"release.sig");
+    var id=runtime?"demo":"BusStudio";
+    var entry=StudioUpdates.Verify(meta,sig,pk,id,runtime,"0.2.0");
+    try {StudioUpdates.Verify(meta,sig,pk,"other",runtime,"0.2.0");throw new Exception("wrong id accepted");}catch(InvalidDataException){}
+    sig[0]^=1;
+    try {StudioUpdates.Verify(meta,sig,pk,id,runtime,"0.2.0");throw new Exception("tampering accepted");}catch(InvalidDataException){}
+    var bytes=File.ReadAllBytes(prefix+(runtime?"profile.json":"studio.bus"));
+    if(Convert.ToHexString(SHA256.HashData(bytes))!=entry.Sha256)throw new Exception();
+    if(runtime){
+        var text=File.ReadAllText(prefix+"profile.json");
+        var path="runtime.json";
+        File.WriteAllText(path,"{\"productId\":\"demo\",\"profile\":"+text.Replace("new","old")+",\"config\":{\"baud\":123}}");
+        StudioUpdates.InstallProfile(path,id,text,entry.Version);
+        if(!File.ReadAllText(path+".previous").Contains("old")||!File.ReadAllText(path).Contains("123"))throw new Exception();
+        var backup=JsonNode.Parse(File.ReadAllText(path+".previous"))!;
+        StudioUpdates.InstallProfile(path,id,backup["profile"]!.ToJsonString(),"1.0.0");
+        if(!File.ReadAllText(path).Contains("old"))throw new Exception();
+    }else{
+        var folder=StudioUpdates.InstallStudio(".",entry.Version,bytes,"update-trust.json");
+        if(!File.Exists(Path.Combine(folder,"BusStudio.exe")))throw new Exception();
+    }
+    Console.WriteLine("PASS "+entry.Kind);
+}

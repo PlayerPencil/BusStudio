@@ -6,3 +6,10 @@ obj/
 *.dll
 *.exe
 captures/
+node_modules/
+release/
+*.local.json
+*.pem
+*.pfx
+*.key
+*.tsbuildinfo

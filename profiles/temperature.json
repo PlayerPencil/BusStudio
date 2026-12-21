@@ -1,0 +1,9 @@
+{
+  "version":2, "title":"温度采集器",
+  "signals":[
+    {"name":"温度 1","unit":"℃","type":"i16le","offset":0,"scale":0.1},
+    {"name":"温度 2","unit":"℃","type":"i16le","offset":2,"scale":0.1},
+    {"name":"温度 3","unit":"℃","type":"i16le","offset":4,"scale":0.1},
+    {"name":"温度 4","unit":"℃","type":"i16le","offset":6,"scale":0.1}
+  ]
+}

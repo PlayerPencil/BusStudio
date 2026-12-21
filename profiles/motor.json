@@ -1,8 +1,9 @@
 {
-  "version": 1, "title": "电机运行状态", "columns": 3,
+   "version": 2, "title": "电机控制器",
   "signals": [
     {"name":"转速","offset":0,"type":"u16le","scale":1,"unit":"rpm"},
     {"name":"转矩","offset":2,"type":"i16le","scale":0.01,"unit":"N·m"},
-    {"name":"绕组温度","offset":4,"type":"i16le","scale":0.1,"unit":"℃"}
+    {"name":"绕组温度","offset":4,"type":"i16le","scale":0.1,"unit":"℃"},
+    {"name":"输入功率","offset":6,"type":"u16le","scale":0.01,"unit":"kW"}
   ]
 }

@@ -1,0 +1,168 @@
+<script setup lang="ts">
+import {ref,shallowRef,computed,watchEffect,onMounted} from 'vue'
+import {ArrowDown,ArrowUp,Battery,ChevronDown,CircleDot,Database,Download,Link2,Monitor,Minus,Moon,PanelTop,Trash2,Plus,Settings,Square,Sun,Unlink,Upload,X,Cpu,Terminal,Pause,Play} from 'lucide-vue-next'
+import {send,bridge,fmt,time,kinds,backends,type Profile,type Config,type Sample,type Frame} from './bridge'
+import Overview from './Overview.vue'
+import Analysis from './Analysis.vue'
+import Connection from './Connection.vue'
+import Parameters from './Parameters.vue'
+const theme=ref(localStorage.getItem('theme')||'system'),media=matchMedia('(prefers-color-scheme: dark)'),systemDark=ref(media.matches)
+media.onchange=()=>systemDark.value=media.matches
+const dark=computed(()=>theme.value==='system'?systemDark.value:theme.value==='dark')
+watchEffect(()=>{document.documentElement.classList.toggle('dark',dark.value);localStorage.setItem('theme',theme.value)})
+const page=ref('运行概览'),dialog=ref(''),modal=ref<HTMLDialogElement>(),notice=ref(''),clock=ref(time(Date.now()))
+function open(title:string){dialog.value=title;modal.value?.showModal()}
+function close(){modal.value?.close();dialog.value=''}
+let timer=0
+const logs=ref<string[]>([])
+function notify(msg:string){
+ if(!msg||notice.value===msg)return
+ notice.value=msg;logs.value=[clock.value+'　'+msg,...logs.value.slice(0,299)]
+ clearTimeout(timer);timer=window.setTimeout(()=>notice.value='',5000)
+}
+const defaults:Config={kind:'demo',host:'127.0.0.1',port:502,localIp:'0.0.0.0',localPort:0,serialPort:'COM1',baud:115200,parity:'None',dataBits:8,stopBits:1,protocol:'raw',backend:'virtual',channel:0,bitrate:500000,fd:false,dataBitrate:2000000,ttl:1}
+const config=ref(defaults),profile=shallowRef<Profile>(),profiles=ref<{id:string,title:string,connected?:boolean}[]>([]),runtime=ref(true),version=ref(''),productName=ref(''),ports=ref<string[]>([]),connected=ref(false),recording=ref(false)
+const values=shallowRef<(number|null)[]>([]),cells=shallowRef<number[]>([]),last=ref(''),history:Sample[]=[],tick=ref(0),session=ref(0)
+const frames=shallowRef<Frame[]>([]),frozen=shallowRef<Frame[]|null>(null),filter=ref(''),sendHex=ref(''),canId=ref('123')
+const mapped=ref<Record<string,number>>({}),entries=ref<Record<string,string>>({}),reply=ref(''),logPath=ref(''),product=ref('')
+const rx=ref(0),tx=ref(0)
+let received=0,sent=0
+setInterval(()=>{rx.value=received;tx.value=sent;received=sent=0;clock.value=time(Date.now())},1000)
+const shown=computed(()=> (frozen.value||frames.value).filter(f=> !filter.value||[f.dir,f.id,f.hex].join(' ').toUpperCase().includes(filter.value.toUpperCase())).slice(0,200))
+const source=computed(()=>{
+ const c=config.value
+ switch(c.kind){
+  case 'can': return backends[c.backend]+' · '+c.bitrate/1000+' kbps'
+  case 'serial':return c.serialPort+' · '+c.baud
+  case 'server':return 'TCP · '+c.localIp+':'+c.port
+  case 'demo':return '离线模拟'
+  default:return c.kind.toUpperCase()+' · '+c.host+':'+c.port
+ }
+})
+function reset(){
+ history.length=0;tick.value=0;session.value++;last.value='';values.value=[];cells.value=[]
+ frames.value=[];frozen.value=null;mapped.value={};entries.value={};reply.value=''
+}
+function receive(m:any){
+ switch(m.type){
+  case 'init':
+   reset();logPath.value="";profile.value={...m.profile,page:m.page,sourceKind:m.config?.kind};profiles.value=m.profiles||[];runtime.value=!!m.runtime;version.value=m.version;productName.value=m.productName||m.profile.title
+   config.value={...defaults,...m.config};ports.value=m.ports||[];connected.value=m.connected;recording.value=m.recording
+   page.value='运行概览';product.value=m.profile.title;break
+  case 'data':
+   last.value=m.time||clock.value;values.value=m.values;cells.value=m.cells||[]
+   history.push({t:Date.now(),v:m.values});tick.value++
+   if(history.length>36000)history.splice(0,1000)
+   break
+  case 'frames':
+   for(const f of m.frames){if(String(f.dir).toUpperCase()==='TX')sent++;else received++}
+   frames.value=m.frames.slice().reverse().concat(frames.value).slice(0,2000);break
+  case 'mapped':mapped.value={...mapped.value,...m.values};break
+  case 'map':entries.value=m.entries;break
+  case 'modbus':reply.value=m.hex;break
+  case 'log':logPath.value=m.path;break
+  case 'status':
+   if(m.message==='正在回放 CSV')reset()
+   if(m.connected===false&&connected.value&&m.message!=='回放完成')reset()
+   connected.value=m.connected??connected.value;recording.value=m.recording??recording.value
+   if(m.config)config.value={...defaults,...m.config}
+   notify(m.message);break
+  case 'notice':notify(m.message);break
+ }
+}
+function removeDevice(){
+ const d=profile.value
+ if(!runtime.value&&d?.id.startsWith('custom-')&&confirm('确认从工作区移除「'+d.title+'」？'))send('remove',{id:d.id})
+}
+function transmit(){
+ const hex=sendHex.value.replace(/\s/g,'')
+ if(!/^(?:[0-9a-f]{2})+$/i.test(hex))return notify('请输入完整的十六进制字节')
+ if(config.value.kind==='can'&&(!/^[0-9a-f]{1,8}$/i.test(canId.value)||parseInt(canId.value,16)>0x1fffffff))return notify('CAN ID 无效')
+ if(confirm('确认向 '+source.value+' 发送 '+hex+'？'))send('send',{hex,id:parseInt(canId.value,16)})
+}
+function win(action:string){if(bridge)send('window',{action})}
+onMounted(async()=>{
+ if(bridge){bridge.addEventListener('message',(e:MessageEvent)=>receive(e.data));send('ready')}
+ else (await import('./preview')).preview(receive)
+})
+</script>
+<template>
+<header class="flex">
+ <div class="brand" @mousedown.left="win('drag')"><i></i>{{runtime&&profile?productName:'BusStudio'}}</div>
+ <div class="drag" @mousedown.left="win('drag')" @dblclick="win('max')"></div>
+ <button v-if="profile&&!runtime" class="flat workspace" @click="open('工作区')">实验室工作区 <ChevronDown/></button>
+ <div class="drag" @mousedown.left="win('drag')" @dblclick="win('max')"></div>
+ <button v-if="profile&&!runtime" class="flat diagnostics" @click="open('诊断')">诊断 <ChevronDown/></button>
+ <button class="flat" title="切换明暗主题" @click="theme=dark?'light':'dark'"><Sun v-if="dark"/><Moon v-else/></button>
+ <button class="flat" title="设置" @click="open('设置')"><Settings/></button>
+ <template v-if="bridge">
+  <button class="flat" title="最小化" @click="win('min')"><Minus/></button>
+  <button class="flat" title="最大化 / 还原" @click="win('max')"><Square :size="15"/></button>
+  <button class="flat exit" title="关闭" @click="win('close')"><X/></button>
+ </template>
+</header>
+<div v-if="profile" class="shell">
+ <aside v-if="!runtime" class="rail">
+  <h3><Cpu/>设备管理<span class="spacer"/><button title="导入设备描述" class="flat" @click="send('import')"><Plus/></button></h3>
+  <div class="devlist">
+  <button v-for="d in profiles" class="flat" :class="{active:d.id===profile.id}" @click="d.id===profile.id?page='运行概览':send('select',{id:d.id})"><Monitor/><span>{{d.title}}</span><i class="dot" :class="{online:d.id===profile.id?connected:d.connected}"></i></button>
+  </div>
+  <button v-if="profile.page&&profile.id.startsWith('custom-')" class="flat" @click="send('reload')">重新加载页面</button>
+  <button v-if="profile.id.startsWith('custom-')" class="flat" @click="removeDevice"><Trash2/>移除当前设备</button>
+  <span class="spacer"></span>
+  <button class="flat export" @click="open('导出专版')"><Upload/>导出专版</button>
+ </aside>
+ <main>
+  <div class="device">
+   <div class="flex heading"><h1 :title="profile.title"><Battery v-if="profile.id==='battery'"/><Cpu v-else/>{{profile.title}}</h1>
+   <span class="tag" :class="{active:connected}"><i class="dot" :class="{online:connected}"></i>{{connected?'已连接':'未连接'}}</span>
+   <button class="flat source" title="连接设置" @click="open('连接设置')">{{source}}</button>
+   <span class="spacer"/>
+   <button v-if="!runtime" :class="{primary:!recording,danger:recording}" :disabled="!connected&&!recording" @click="send('record')"><CircleDot/>{{recording?'停止记录':'开始记录'}}</button>
+   <button @click="connected?send('disconnect'):open('连接设置')"><Unlink v-if="connected"/><Link2 v-else/>{{connected?'断开':'连接'}}</button></div>
+   <nav><button v-for="t in ['运行概览','信号数据','参数配置','事件记录']" :class="{current:page===t}" @click="page=t">{{t}}</button></nav>
+  </div>
+  <div class="content">
+   <Overview v-if="page==='运行概览'" :key="session" v-bind="{profile,values,cells,history,tick,connected,recording,source,last}"/>
+   <Parameters v-else-if="page==='参数配置'" v-bind="{runtime,config,connected,reply,entries}"/>
+   <section v-else-if="page==='信号数据'" class="surface">
+    <h3>信号数据 · {{profile.signals.length}} 项</h3><Analysis :key="session" v-bind="{profile,history,runtime}"/>
+    <table><thead><tr><th>名称</th><th>当前值</th><th>单位</th><th>偏移</th><th>格式</th><th>比例</th></tr></thead><tbody><tr v-for="(s,i) in profile.signals"><td>{{s.name}}</td><td>{{fmt(values[i])}}</td><td>{{s.unit}}</td><td>{{s.offset}}</td><td>{{s.type}}</td><td>{{s.scale}}</td></tr></tbody></table>
+    <p v-if="cells.length">单体电压 (V)</p><div class="cellgrid"><span v-for="(n,i) in cells">#{{i+1}}　{{n.toFixed(3)}}</span></div>
+   </section>
+   <section v-else-if="page==='报文监控'&&!runtime" class="surface">
+    <div class="flex"><h3><Terminal/>报文监控</h3><span class="spacer"/><input v-model.trim="filter" placeholder="筛选方向、ID 或数据"><button @click="frozen=frozen?null:frames"><Play v-if="frozen"/><Pause v-else/>{{frozen?'继续':'暂停'}}</button><button @click="frames=[];frozen=null">清空</button><button @click="send('saveLog')">另存报文</button><button v-if="config.kind==='can'" @click="send('importMap')">导入 DBC / EDS</button></div>
+    <div class="flex row"><input v-if="config.kind==='can'" v-model="canId" aria-label="CAN ID" placeholder="CAN ID (HEX)"><input class="spacer" v-model="sendHex" placeholder="十六进制数据，例如 01 03 00 00"><button class="primary" :disabled="!connected||config.kind==='demo'" @click="transmit">发送</button></div>
+    <div class="cellgrid"><span v-for="(n,k) in mapped">{{k}}　{{fmt(n)}}</span></div>
+    <small>缓存最近 2,000 条，显示最新 200 条匹配报文</small>
+    <table><thead><tr><th>时间</th><th>方向</th><th>标识</th><th>数据 (HEX)</th></tr></thead><tbody><tr v-for="f in shown"><td>{{f.time}}</td><td>{{f.dir}}</td><td>{{f.id}}</td><td><code>{{f.hex}}</code></td></tr></tbody></table>
+   </section>
+   <section v-else class="surface">
+    <div v-if="page==='数据记录'&&!runtime"><div class="flex"><h3>数据记录</h3><span class="spacer"/><button @click="send('openLog')">打开记录目录</button><button @click="send('replay')">回放 CSV</button><button @click="send('saveLog')">另存报文</button></div><p>{{logPath||'点击“开始记录”保存实时数据。'}}</p></div>
+    <h3>事件记录</h3><p v-if="!logs.length" class="muted">暂无事件</p><p v-for="msg in logs">{{msg}}</p>
+   </section>
+  </div>
+ </main>
+</div>
+<div v-else class="loading">正在加载工作区…</div>
+<footer class="flex" title="当前页面每秒接收的报文数"><span><ArrowDown/> RX {{rx}} fps</span><span><ArrowUp/> TX {{tx}} fps</span><span class="spacer"/>{{clock}}</footer>
+<dialog ref="modal" @close="dialog=''">
+ <div class="flex modalhead"><h3>{{dialog}}</h3><span class="spacer"/><button class="flat" @click="close"><X/></button></div>
+ <Connection v-if="dialog==='连接设置'" :config="config" :ports="ports" @close="close"/>
+ <div v-if="dialog==='设置'" class="stack">
+ <label>显示主题<select v-model="theme"><option value="system">跟随系统</option><option value="light">亮色</option><option value="dark">暗色</option></select></label>
+ <button @click="dialog='连接设置'"><Link2/>连接设置</button>
+ <button @click="close();send('update')"><Download/>检查更新</button>
+ <small>BusStudio {{version}} · {{runtime?'设备专版':'通用工作台'}}</small>
+ </div>
+ <div v-if="dialog==='诊断'&&!runtime" class="stack"><button @click="close();page='报文监控'"><PanelTop/>报文监控</button><button @click="close();page='数据记录'"><Database/>数据记录</button></div>
+ <div v-if="dialog==='工作区'" class="stack"><button @click="dialog='连接设置'"><Link2/>连接设置</button><button @click="dialog='导出专版'"><Upload/>导出专版</button></div>
+ <form v-if="dialog==='导出专版'" class="stack" @submit.prevent="close();send('export',{name:product})">
+ <label>产品名称<input v-model.trim="product" required maxlength="60"></label>
+ <small>绑定当前模板「{{profile?.title}}」，独立启动，默认只读。</small>
+ <button class="primary" :disabled="!product">选择导出目录</button>
+ </form>
+ <small v-if="notice">{{notice}}</small>
+</dialog>
+<button v-if="notice" class="toast" @click="notice=''">{{notice}}</button>
+</template>

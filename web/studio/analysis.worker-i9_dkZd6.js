@@ -1,0 +1,2 @@
+(function(){"use strict";self.onmessage=({data:s})=>{const n=s.pairs;let o=1/0,r=-1/0,l=0,h=0,t=0;const f=["时间 (UTC),数值"];for(let i=0;i<n.length;i+=2){const e=n[i+1];Number.isFinite(e)&&(++t,o=Math.min(o,e),r=Math.max(r,e),l=l*((t-1)/t)+e/t,h=Math.hypot(h*Math.sqrt((t-1)/t),e/Math.sqrt(t))),s.exporting&&f.push(new Date(n[i]).toISOString()+","+(Number.isFinite(e)?e:""))}self.postMessage({request:s.request,stats:t?[o,r,l,h]:[],n:t,total:n.length/2,file:s.exporting?new Blob(["\uFEFF"+f.join(`\r
+`)],{type:"text/csv;charset=utf-8"}):null})}})();

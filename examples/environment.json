@@ -1,0 +1,10 @@
+{
+  "demoHex":"00FD0269", "version": 2,
+  "id": "environment",
+  "title": "环境监测",
+  "poll": {"unit": 1, "function": 3, "address": 0, "count": 2, "intervalMs": 500},
+  "signals": [
+    {"id":"temp","name":"环境温度","offset":0,"type":"i16be","scale":0.1,"unit":"℃"},
+    {"id":"rh","name":"相对湿度","offset":2,"type":"u16be","scale":0.1,"unit":"%"}
+  ]
+}

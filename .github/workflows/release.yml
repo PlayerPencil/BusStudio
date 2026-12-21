@@ -1,0 +1,36 @@
+name: Build signed BusStudio draft
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  studio:
+    runs-on: windows-latest
+    environment: release
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: 10.0.x
+      - name: Publish self-contained desktop runtime
+        shell: pwsh
+        run: |
+          dotnet publish BusStudio.csproj -c Release -r win-x64 --self-contained true -o "$env:RUNNER_TEMP/publish"
+          if ($LASTEXITCODE) {exit $LASTEXITCODE}
+      - name: Sign update metadata
+        shell: pwsh
+        env:
+          BUSSTUDIO_SIGNING_KEY: ${{ secrets.BUSSTUDIO_SIGNING_KEY }}
+        run: |
+          $version=([xml](Get-Content BusStudio.csproj -Raw)).Project.PropertyGroup.Version
+          ./Updates/Sign.ps1 -Version $version -Source "$env:RUNNER_TEMP/publish" -Output "$env:RUNNER_TEMP/signed"
+          "RELEASE_TAG=v$version" >> $env:GITHUB_ENV
+      - name: Prepare draft for manual review
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $files=(Get-ChildItem "$env:RUNNER_TEMP/signed" -File).FullName
+          gh release create $env:RELEASE_TAG @files --target $env:GITHUB_SHA --draft --generate-notes
