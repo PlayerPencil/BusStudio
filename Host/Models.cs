@@ -48,7 +48,7 @@ record Signal(string Name,int Offset,string Type,double Scale,string Unit,string
     }
 }
 record Poll(byte Unit,byte Function,ushort Address,ushort Count,int IntervalMs=500);
-record Profile(int Version,string Title,Signal[] Signals,string Id="",int FrameLength=0,uint? CanId=null,Poll? Poll=null,string? DemoHex=null,string[]? DemoFrames=null,JsonElement[]? Connections=null,string? Icon=null,string? Driver=null)
+record Profile(int Version,string Title,Signal[] Signals,string Id="",int FrameLength=0,uint? CanId=null,Poll? Poll=null,string? DemoHex=null,string[]? DemoFrames=null,JsonElement[]? Connections=null,string? Icon=null,string? Driver=null,SdkSpec? Sdk=null)
 {
     public static Profile Load(string file)
     {
@@ -58,8 +58,11 @@ record Profile(int Version,string Title,Signal[] Signals,string Id="",int FrameL
     public static Profile Parse(string json,string fallback)
     {
         var p=JsonSerializer.Deserialize<Profile>(json,Wire.Json);
-        if(p is not {Version:1 or 2,Signals.Length:>=1 and <=256,FrameLength:>=0 and <=65535,Title.Length:>0 and <=80}
+        if(p is not {Version:1 or 2,Signals.Length:<=256,FrameLength:>=0 and <=65535,Title.Length:>0 and <=80}
             ||p.CanId>0x1fffffff)throw new InvalidDataException("请检查模板的版本、标题、帧长及信号数量");
+        if(p.Driver!=null)throw new InvalidDataException("旧驱动已移出框架，请导入配套的 SDK 设备包 index.html");
+        if(p.Sdk==null&&p.Signals.Length==0)throw new InvalidDataException("缺少信号映射");
+        p.Sdk?.Validate(p);
         var ids=new HashSet<string>();
         for(int i=0;i<p.Signals.Length;i++){
             var s=p.Signals[i]??throw new InvalidDataException("空信号");
@@ -95,7 +98,7 @@ record Profile(int Version,string Title,Signal[] Signals,string Id="",int FrameL
     public bool Allows(string kind)=>Connections==null||Connections.Any(c=>c.Str("kind")==kind);
     public double?[] Decode(byte[] frame)=>Signals.Select(s=>s.Decode(frame)).ToArray();
 }
-record Frame(string Time,string Dir,string Id,string Hex);
+record Frame(string Time,string Dir,string Id,string Hex,uint? CanId=null,bool? Extended=null,bool? Remote=null,int? Dlc=null);
 record Sample(double?[] Values,double[] Cells,string Hex,string Time)
 {
     public string Type=>"data";

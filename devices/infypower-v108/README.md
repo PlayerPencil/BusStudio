@@ -1,6 +1,6 @@
 # 英飞源充电模块 · CAN V1.08
 
-使用 BusStudio 0.6.0 或更高版本。首页点“导入设备”并选择本目录 index.html。保留同目录的 device.json、style.css、app.js。请勿只选 JSON 或在浏览器内直接打开 HTML。卡片按协议模块地址区分，单个页面管理整条总线。
+使用 BusStudio 0.7.0 或更高版本。首页点“导入设备”并选择本目录 index.html。保留同目录的 device.json、style.css、app.js、protocol.js 和离线样本 preview.json。旧版内置驱动已停用，请重新导入此目录。请勿只选 JSON 或在浏览器内直接打开 HTML。卡片按协议模块地址区分，单个页面管理整条总线。
 
 ## 接入
 

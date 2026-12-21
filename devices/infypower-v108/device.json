@@ -1,0 +1,57 @@
+{
+  "version": 2,
+  "id": "infypower-v108",
+  "title": "英飞源充电模块",
+  "connections": [
+    {
+      "kind": "can",
+      "backend": "auto",
+      "channel": 0,
+      "protocol": "raw",
+      "bitrate": 125000,
+      "fd": false
+    }
+  ],
+  "signals": [],
+  "sdk": {
+    "version": 1,
+    "classicOnly": true,
+    "intervalMs": 52,
+    "write": true,
+    "warning": "监控地址 0xF0。通信恢复可能令先前开机的模块恢复输出，通信中断可能导致超时关机。请确认负载、联锁、并联接线与控制地址。切换页面后仍会轮询。",
+    "queries": [
+      {
+        "kind": "can",
+        "id": 42205424,
+        "step": 256,
+        "count": 60,
+        "extended": true,
+        "hex": "0000000000000000"
+      },
+      {
+        "kind": "can",
+        "id": 42533104,
+        "step": 256,
+        "count": 60,
+        "extended": true,
+        "hex": "0000000000000000"
+      },
+      {
+        "kind": "can",
+        "id": 42598640,
+        "step": 256,
+        "count": 60,
+        "extended": true,
+        "hex": "0000000000000000"
+      },
+      {
+        "kind": "can",
+        "id": 42729712,
+        "step": 256,
+        "count": 60,
+        "extended": true,
+        "hex": "0000000000000000"
+      }
+    ]
+  }
+}

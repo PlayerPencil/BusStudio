@@ -1,0 +1,24 @@
+{
+  "version": 2,
+  "id": "sdk-meter",
+  "title": "通用计数器",
+  "connections": [
+    {
+      "kind": "udp",
+      "host": "127.0.0.1",
+      "port": 9800,
+      "localPort": 9801,
+      "protocol": "raw"
+    }
+  ],
+  "signals": [],
+  "sdk": {
+    "version": 1,
+    "queries": [
+      {
+        "kind": "udp",
+        "hex": "01"
+      }
+    ]
+  }
+}

@@ -51,3 +51,7 @@ protocol 缺省为 raw，串口 RTU 写 rtu，Modbus TCP 客户端写 tcp。CAN 
 跨地址、跨命令的应答需要按来源独立聚合。单一 values 快照缺少帧 ID，也可能合并相邻更新。先确认宿主支持具体驱动，不要直接把交错帧按一组偏移量解码。普通页面继续使用只读订阅。
 
 0.6.0 已验证的实例为 driver 取 infypower-v108、CAN raw、经典扩展帧。BusStudio.subscribe 提供 s.infy，包含 running、scanning、busy、readOnly、preview、modules 等。每个模块区分 online、fresh、ready、实测和设定回报。通过 BusStudio.infy('start') 或 BusStudio.infy('stop') 请求宿主确认。仅工作台支持 BusStudio.infy('set',{addresses,mv,ma})，单位为整数毫伏、每台毫安。只在明确的用户操作中请求。不得把页面请求视为硬件成功，须核对回报及超时。禁止在初始化时自动轮询。该接口不适用于其他协议或任意报文。
+
+## 0.7 起的设备开发入口
+
+新设备请使用相邻的 busstudio-device Skill 及其 references/sdk.md、references/ui.md 和 references/meter 示例。上文 0.6 专用驱动仅供历史迁移。新版在 protocol.js 中实现 createProtocol(sdk)，页面调用 BusStudio.command 并订阅 s.device。禁止新增厂商宿主分支。用新 Skill 的 scripts/verify.ps1 离线检查两种主题。

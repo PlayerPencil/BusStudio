@@ -102,14 +102,11 @@ sealed partial class Session(Profile profile,JsonElement config) : IAsyncDisposa
     void ReceiveCan(uint id,byte[] b,string flags)
     {
         string time=Stamp();
-        if(flags.Contains(" RTR ")){Log(new(time,"RX",$"0x{id:X} {flags}",""));return;}
+        if(flags.Contains(" RTR ")){Log(new(time,"RX",$"0x{id:X} {flags}","",id,flags.Contains(" EXT"),true,int.Parse(flags.Split("DLC=")[1])));return;}
         var info=Config.Str("protocol")=="canopen"?" "+CanOpen.Describe(id,b):"";
         if(id is >=0x581 and <=0x5ff)Interlocked.Exchange(ref CanReply,$"0x{id:X} {Hex(b)} {info}");
-        Log(new(time,"RX",$"0x{id:X} {flags}"+info.Replace(',',' '),Hex(b)));
-        if(Infy is {} bus){
-            if(flags=="CAN EXT")bus.Receive(id,b);
-            return;
-        }
+        Log(new(time,"RX",$"0x{id:X} {flags}"+info.Replace(',',' '),Hex(b),id,flags.Contains(" EXT"),false,b.Length));
+        if(Profile.Sdk!=null)return;
         if(Database is {} db){
             var values=db.Decode(id,b);
             if(values.Count>0)Interlocked.Exchange(ref Mapped,values);
@@ -129,7 +126,7 @@ sealed partial class Session(Profile profile,JsonElement config) : IAsyncDisposa
                 Message=msg;if(msg.StartsWith("断开")||msg.StartsWith("CAN 接收中止"))Connected=false;
             }
             if(Kind=="can"){
-                if(Profile.Driver==InfyBus.Key)Infy=new(this);
+
                 Can=new();
                 await Can.StartAsync(Config,ReceiveCan,Status,ct);
             }else if(Kind!="demo"){
@@ -138,6 +135,7 @@ sealed partial class Session(Profile profile,JsonElement config) : IAsyncDisposa
                 await Link.StartAsync(Config,Receive,Status,ct);
             }
             ct.ThrowIfCancellationRequested();
+            if(Profile.Sdk!=null)Scope=new();
             Connected=true;
             if(Profile.Poll is {} q&&Link!=null&&Config.Str("protocol") is "tcp" or "rtu")
                 _=Task.Run(async()=>{
@@ -200,7 +198,7 @@ sealed partial class Session(Profile profile,JsonElement config) : IAsyncDisposa
     public async Task Stop()
     {
         Connected=false;
-        ClearInfy();CancelSequence();
+        Scope=null;CancelSequence();
         var old=Life;old.Cancel();
         var l=Link;var c=Can;Link=null;Can=null;
         if(l!=null)await l.DisposeAsync();

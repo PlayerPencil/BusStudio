@@ -21,7 +21,7 @@ static class Checks
             try{Profile.Parse(src,"test");throw new Exception("重复信号未拒绝");}catch(InvalidDataException){}
             RunBus(p).GetAwaiter().GetResult();
             RunTerminal().GetAwaiter().GetResult();
-            CheckInfy().GetAwaiter().GetResult();
+            CheckSdk();
             var parent=Environment.GetEnvironmentVariable("BUSSTUDIO_TEST_EXPORT");
             if(!string.IsNullOrEmpty(parent)){
                 Product.Export(root,parent,"电池监控",p,Studio.DefaultConfig);
@@ -32,42 +32,17 @@ static class Checks
         if(!File.Exists(Path.Combine(root,"web","studio","app.js")))throw new FileNotFoundException("前端缺失");
         return 0;
     }
-    public static async Task InfyFixture(Session s){
-        await s.Open(Wire.Element(new{kind="can",backend="virtual",bitrate=125000,channel=55,protocol="raw"}));
-        var bus=s.Infy!;
-        bus.Start();
-        for(uint i=0;i<3;i++){
-            await s.Can!.SendAsync(0x0284F000+i,[0,0,2,0,(byte)(22+i),0,64,0],s.Life.Token);
-            await s.Can.SendAsync(0x0289F000+i,InfyBus.Encode(i==0?749500:750000,15000),s.Life.Token);
-            await s.Can.SendAsync(0x028AF000+i,Convert.FromHexString("02EE0064010005DC"),s.Life.Token);
-            await s.Can.SendAsync(0x028CF000+i,Convert.FromHexString("1D4C00C800000000"),s.Life.Token);
-        }
-        for(int i=0;i<100&&bus.Snapshot().GetProperty("modules").GetArrayLength()<3;i++)await Task.Delay(15);
-    }
-    static async Task CheckInfy(){
-        var p=Profile.Load(Path.Combine(Studio.Root,"examples","infypower-v108","device.json"));
-        await using var s=new Session(p,Studio.DefaultConfig);
-        await InfyFixture(s);
-        var bus=s.Infy!;
-        for(int i=0;i<120&&bus.Snapshot().GetProperty("scanning").GetBoolean();i++)await Task.Delay(60);
-        var nodes=bus.Snapshot().GetProperty("modules");
-        if(nodes.GetArrayLength()!=3||nodes[0].GetProperty("voltage").GetDouble()!=749.5||
-            nodes[0].GetProperty("maxA").GetDouble()!=25.6||nodes[1].GetProperty("temperature").GetInt32()!=23)
-            throw new Exception("英飞源读数不匹配");
-        foreach(var pair in new[]{(750001,1000),(200000,26000),(750000,22000),(200000,0)}){
-            try{bus.Set([0],pair.Item1,pair.Item2,false);throw new Exception("未拦截越界设定");}catch(IOException){}
-        }
-        bus.Receive(0x0284F001,[0,0,2,0,255,2,0,0]);
-        try{bus.Set([0,1],200000,5000,true);throw new Exception("未拦截地址重复");}catch(IOException){}
-        bus.Set([0,2],200000,5000,true);
-        for(int i=0;i<100&&!s.Recent().Any(f=>f.Dir=="TX"&&f.Id.StartsWith("0x29C02F0"));i++)await Task.Delay(10);
-        var sent=s.Recent().Where(f=>f.Dir=="TX"&&f.Id.StartsWith("0x29C")).ToArray();
-        if(sent.Length!=2||sent[0].Hex!="00030D4000001388"||!sent[0].Id.StartsWith("0x29C00F0"))throw new Exception("模块设定帧错误");
-        bus.Receive(0x029CF000,Convert.FromHexString("00030D3100001388"));
-        bus.Receive(0x029CF002,Convert.FromHexString("00030D4000001388"));
-        nodes=bus.Snapshot().GetProperty("modules");
-        if(nodes[0].GetProperty("setV").GetDouble()!=199.985||nodes[1].GetProperty("temperature").GetInt32()!=-1||
-           nodes[2].GetProperty("result").GetString()!="设定值已确认")throw new Exception("模块回报不匹配");
+    static void CheckSdk(){
+        var rule=new QueryRule("can","ABCD",0x110,2,3);
+        if(rule.Packet(2).Id!=0x114)throw new Exception("查询地址计算错误");
+        try{rule.Packet(3);throw new Exception("未拦截越界查询");}catch(InvalidDataException){}
+        try{SdkScope.Parse(Wire.Element(new{id=2048,hex="00"}),"can");throw new Exception("未拦截非法标准帧");}catch(InvalidDataException){}
+        var path=Path.Combine(Studio.Root,"examples","sdk-meter","index.html");
+        var (p,page)=DevicePage.Open(path);
+        if(p.Sdk==null||page?.Protocol==null)throw new Exception("未读入协议脚本");
+        string folder=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        try{page.Write(folder);if(DevicePage.Read(folder).Protocol!=page.Protocol)throw new Exception("协议副本不一致");}
+        finally{if(Directory.Exists(folder))Directory.Delete(folder,true);}
     }
     static async Task RunTerminal()
     {
@@ -130,15 +105,11 @@ sealed partial class Studio
         if(previewMode){
             if(active.Page!=null)await Check("!!document.querySelector('.device-frame iframe')");
             await web.ExecuteScriptAsync("document.documentElement.classList.remove('dark')");
-            if(active.Profile.Driver==InfyBus.Key){
-                await Capture("infy-empty");
-                await Checks.InfyFixture(active);
-                Init();
-                await Task.Delay(550);
-            }
+            if(active.Profile.Sdk!=null)await Check("!!document.querySelector('iframe[data-protocol=ready]')");
             await Capture("profile");
             await web.ExecuteScriptAsync("document.documentElement.classList.add('dark')");
             await Capture("profile-dark");
+            if(active.Profile.Sdk!=null)await Check("!!document.querySelector('iframe[data-protocol=ready]')");
             await Check("!document.querySelector('.device-frame p')");
             Close();return;
         }
@@ -255,9 +226,24 @@ sealed partial class Studio
                     await Capture(key);
                 }
             }
-            ImportPage(Path.Combine(Root,"examples","infypower-v108","index.html"));
-            await Check("!!document.querySelector('.device-frame iframe') && document.body.innerText.includes('125 kbps')");
-            if(active.Profile.Driver!=InfyBus.Key||active.Connected)throw new Exception("设备导入配置有误");
+            ImportPage(Path.Combine(Root,"examples","sdk-meter","index.html"));
+            await Check("!!document.querySelector('.device-frame iframe') && !!document.querySelector('iframe[data-protocol=ready]')");
+            if(active.Profile.Sdk==null||active.Connected)throw new Exception("设备导入配置有误");
+            // Exercise the live transport -> protocol sandbox -> published state without granting a script any I/O.
+            using(var meter=new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback,0))){
+                int meterPort=((System.Net.IPEndPoint)meter.Client.LocalEndPoint!).Port;
+                await web.ExecuteScriptAsync("window.addEventListener('message',e=>{if(e.data?.channel==='sdk-v1'&&e.data.kind==='state')window.meterResult=e.data.value?.value})");
+                await active.Open(Wire.Element(new{kind="udp",protocol="raw",host="127.0.0.1",port=meterPort,localIp="127.0.0.1",localPort=0}));
+                Init();
+                using var timeout=new CancellationTokenSource(4000);
+                await active.SendItem(active.Profile.Sdk.For("udp")[0].Packet(0),timeout.Token);
+                var request=await meter.ReceiveAsync(timeout.Token);
+                if(request.Buffer is not [1])throw new Exception("查询帧异常");
+                await meter.SendAsync(new byte[]{0x12,0x34},request.RemoteEndPoint,timeout.Token);
+                await Check("window.meterResult===4660");
+                await Dispatch(Wire.Element(new{type="disconnect"}));
+                await Check("!document.querySelector('iframe[data-protocol]')");
+            }
             await Task.Delay(300);
             await Check("!document.querySelector('.device-frame p')");
             await Remove(active.Profile.Id);

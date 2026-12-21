@@ -41,3 +41,7 @@ foreach ($mode in '--check-profile','--preview-profile') {
 ## 0.6 多地址设备页
 
 处理多模块聚合、英飞源 V1.08、单独或批量调压时，查阅 [多地址与受限设备驱动](references/contract.md) 的 0.6 章节。仅具备指定驱动的宿主可接受受限控制请求，普通页面与专版仍不可写入设备。
+
+## 0.7 起的设备开发入口
+
+新设备请使用相邻的 busstudio-device Skill 及其 references/sdk.md、references/ui.md 和 references/meter 示例。上文 0.6 专用驱动仅供历史迁移。新版在 protocol.js 中实现 createProtocol(sdk)，页面调用 BusStudio.command 并订阅 s.device。禁止新增厂商宿主分支。用新 Skill 的 scripts/verify.ps1 离线检查两种主题。

@@ -19,12 +19,12 @@ createApp({
   const num=n=>Number.isFinite(n)?n.toFixed(3):'—'
   const sum=f=>num(Math.round(fresh.value.reduce((n,x)=>n+f(x),0)*1e6)/1e6+1e-10)
   BusStudio.subscribe(s=>{
-    connected.value=s.connected&&s.source==='can'
-    bus.value=s.infy||{}
+    connected.value=(s.connected||s.device?.preview)&&s.source==='can'
+    bus.value=s.device||{}
     chosen.value=chosen.value.filter(a=>available.value.includes(a))
     if(!running.value)modal.value?.close()
   })
-  function control(action){BusStudio.infy(action)}
+  function control(action){BusStudio.command(action)}
   function open(ids){
     targets.value=[...ids];voltage.value='';current.value=''
     modal.value.showModal()
@@ -41,7 +41,7 @@ createApp({
   })
   function submit(){
     if(warning.value||busy.value||!targets.value.length)return
-    BusStudio.infy('set',{addresses:[...targets.value],mv:Math.round(voltage.value*1000),ma:Math.round(current.value*1000)})
+    BusStudio.command('set',{addresses:[...targets.value],mv:Math.round(voltage.value*1000),ma:Math.round(current.value*1000)})
     modal.value.close()
   }
   return {connected,bus,filter,chosen,modal,targets,voltage,current,preview,running,modules,online,fresh,available,busy,issues,alarms,shown,pad,num,sum,control,open,warning,submit}

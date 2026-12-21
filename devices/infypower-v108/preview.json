@@ -1,0 +1,62 @@
+[
+  {
+    "canId": 42266624,
+    "extended": true,
+    "hex": "0000020016004000"
+  },
+  {
+    "canId": 42594304,
+    "extended": true,
+    "hex": "000B6FBC00003A98"
+  },
+  {
+    "canId": 42659840,
+    "extended": true,
+    "hex": "02EE0064010005DC"
+  },
+  {
+    "canId": 42790912,
+    "extended": true,
+    "hex": "1D4C00C800000000"
+  },
+  {
+    "canId": 42266625,
+    "extended": true,
+    "hex": "0000020017004000"
+  },
+  {
+    "canId": 42594305,
+    "extended": true,
+    "hex": "000B71B000003A98"
+  },
+  {
+    "canId": 42659841,
+    "extended": true,
+    "hex": "02EE0064010005DC"
+  },
+  {
+    "canId": 42790913,
+    "extended": true,
+    "hex": "1D4C00C800000000"
+  },
+  {
+    "canId": 42266626,
+    "extended": true,
+    "hex": "0000020018004000"
+  },
+  {
+    "canId": 42594306,
+    "extended": true,
+    "hex": "000B71B000003A98"
+  },
+  {
+    "canId": 42659842,
+    "extended": true,
+    "hex": "02EE0064010005DC"
+  },
+  {
+    "canId": 42790914,
+    "extended": true,
+    "hex": "1D4C00C800000000"
+  }
+]

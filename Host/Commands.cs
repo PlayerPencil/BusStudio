@@ -14,14 +14,15 @@ sealed partial class Studio
     {
         var selectedSession=active;
         string type=m.Str("type");
-        if(runtime&&type is not ("infy" or "scan" or "ready" or "window" or "connect" or "disconnect" or "update" or "modbus" or "canopen"))
+        if(type=="sdk"){await SdkCommand(m);return;}
+        if(runtime&&type is not ("scan" or "ready" or "window" or "connect" or "disconnect" or "update" or "modbus" or "canopen"))
             throw new UnauthorizedAccessException("专版未授权此操作");
         if(selectedSession==null&&type is not ("window" or "ready" or "restore" or "import" or "update"))return;
         var s=selectedSession!;
         if(selectedSession?.Opening==true&&type is not ("window" or "ready" or "disconnect"))throw new IOException("通道正在连接");
-        if(selectedSession?.Profile.Driver==InfyBus.Key&&type is "send" or "canopen" or "replay")throw new IOException("请使用模块页面中的受限操作");
+        if(selectedSession?.Profile.Sdk!=null&&type is "send" or "canopen" or "replay")throw new IOException("请使用模块页面中的受限操作");
         switch(type){
-            case "infy":InfyCommand(s,m);break;
+
             case "scan":case "schedule":case "stopSchedule":case "slave":case "lines":
                 await InstrumentCommand(s,type,m);break;
             case "window":Window(m.Str("action"));break;
@@ -34,16 +35,24 @@ sealed partial class Studio
                 var cfg=m.GetProperty("config");
                 if(!Allowed(s.Profile,cfg.Str("kind")))throw new IOException("该设备不支持所选接口");
                 cfg=Expand(s.Profile,cfg);
-                if(s.Profile.Driver==InfyBus.Key&&(cfg.Str("kind")!="can"||cfg.Str("fd")=="True"||cfg.Str("protocol")!="raw"))
-                    throw new IOException("英飞源设备需要经典 CAN 原始帧");
-                await s.Open(cfg);
+                if(s.Profile.Sdk is {} sdk&&(s.Page?.Protocol==null||cfg.Str("protocol")!="raw"||sdk.ClassicOnly&&cfg.Str("fd")=="True"))
+                    throw new IOException("请核对 SDK 设备包和原始通信接口配置");
+                var previousToken=s.Scope?.Token;
+                try{await s.Open(cfg);}
+                finally{
+                    if(previousToken!=null&&previousToken!=s.Scope?.Token)
+                        Post(new{type="sdkEnd",id=s.Profile.Id,token=previousToken});
+                }
                 if(!smoke)Wire.Save(Path.Combine(folder,s.Profile.Id+".local.json"),s.Config);
                 if(active==s){Init();Status("已连接");}
                 break;
             }
             case "disconnect":
                 if(s.Opening){s.Life.Cancel();break;}
-                await s.Stop();if(active==s)Status("已断开");break;
+                var prior=s.Scope?.Token;
+                await s.Stop();
+                if(prior!=null)Post(new{type="sdkEnd",id=s.Profile.Id,token=prior});
+                if(active==s)Status("已断开");break;
             case "send":
                 if(s.Replaying)throw new IOException("回放期间不能发送");
                 await s.SendItem(Session.Outgoing.Parse(m),s.Life.Token);break;

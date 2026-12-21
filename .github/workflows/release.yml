@@ -17,6 +17,7 @@ jobs:
       - name: Publish self-contained desktop runtime
         shell: pwsh
         run: |
+          ./skills/Sync.ps1
           dotnet publish BusStudio.csproj -c Release -r win-x64 --self-contained true -o "$env:RUNNER_TEMP/publish"
           if ($LASTEXITCODE) {exit $LASTEXITCODE}
       - name: Sign update metadata

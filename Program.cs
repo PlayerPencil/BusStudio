@@ -47,6 +47,7 @@ sealed partial class Studio : Form
     internal static JsonElement DefaultConfig=>Wire.Element(new{kind="demo",host="127.0.0.1",port=502,localPort=0,localIp="0.0.0.0",serialPort="COM1",baud=115200,parity="None",dataBits=8,stopBits=1,protocol="raw",backend="auto",channel=0,bitrate=500000});
 
     readonly bool previewMode;
+    JsonElement? previewFrames;
     public Studio(bool test,string? preview)
     {
         smoke=test;
@@ -67,6 +68,12 @@ sealed partial class Studio : Form
         if(product!=null)Register(product.Profile,product.Config);
         else if(preview!=null){
             var (mapping,page)=DevicePage.Open(preview);
+            var fixtures=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(preview))!,"preview.json");
+            if(mapping.Sdk!=null&&File.Exists(fixtures)){
+                if(new FileInfo(fixtures).Length>524288)throw new InvalidDataException("预览数据过大");
+                previewFrames=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(fixtures));
+                if(previewFrames.Value.GetArrayLength()>2048)throw new InvalidDataException("预览帧超过 2048 条");
+            }
             Register(mapping,DefaultConfig);
             devices[mapping.Id].Page=page;
         }
@@ -148,7 +155,7 @@ sealed partial class Studio : Form
     void Init(bool home=false)
     {
         Post(new{type="init",home=(home||active==null)&&!runtime&&!previewMode,canRestore=hidden.Count>0,
-            profile=active?.Profile,page=active?.Page,profiles=Catalog(),runtime,productName=Text,version=VersionText,config=active?.Config,
+            profile=active?.Profile,page=active?.Page,profiles=Catalog(),sdkToken=active?.Scope?.Token,previewMode,previewFrames,runtime,productName=Text,version=VersionText,config=active?.Config,
             presets=active==null?null:Presets(active.Profile),ports=CanDiscovery.SerialChoices(),recording=active?.Recording!=null,connected=active?.Connected??false});
         pulse.Start();
     }
@@ -157,19 +164,33 @@ sealed partial class Studio : Form
         ticks++;
         foreach(var s in devices.Values){
             if(s.Connected&&s.Kind=="demo"&&!s.Replaying&&ticks%2==0)s.TickDemo();
+            if(s.Scope is {} scope){
+                if(!s.Connected){
+                    s.Scope=null;
+                    Post(new{type="sdkEnd",id=s.Profile.Id,token=scope.Token});
+                }else{
+                    var batch=new List<Frame>();
+                    int size=0;
+                    while(batch.Count<512&&size<262144&&s.Frames.Reader.TryRead(out var item)){
+                        batch.Add(item);size+=item.Hex.Length;
+                    }
+                    Post(new{type="sdkTick",id=s.Profile.Id,token=scope.Token,frames=batch});
+                    if(s==active&&batch.Count>0)Post(new{type="frames",frames=batch});
+                }
+            }
             if(s!=active){
                 if(Interlocked.Exchange(ref s.Message,null)!=null)Post(new{type="catalog",profiles=Catalog()});
-                for(int n=0;n<2048&&s.Frames.Reader.TryRead(out _);n++){}
+                if(s.Scope==null)for(int n=0;n<2048&&s.Frames.Reader.TryRead(out _);n++){}
                 continue;
             }
-            if(ticks%5==0&&s.Infy is {} infy)Post(infy.Snapshot(previewMode,runtime));
+
             if(ticks%5==0&&s.Profile.Id.StartsWith("tool-"))Post(s.InstrumentState());
             if(Interlocked.Exchange(ref s.Latest,null) is {} data)Post(data);
             if(Interlocked.Exchange(ref s.CanReply,null) is {} response)Post(new{type="modbus",hex=response});
             if(Interlocked.Exchange(ref s.Mapped,null) is {} vals)Post(new{type="mapped",values=vals});
             var frames=new List<Frame>();
             int payload=0;
-            while(frames.Count<512&&payload<262144&&s.Frames.Reader.TryRead(out var f)){frames.Add(f);payload+=f.Hex.Length;}
+            while(s.Scope==null&&frames.Count<512&&payload<262144&&s.Frames.Reader.TryRead(out var f)){frames.Add(f);payload+=f.Hex.Length;}
             if(frames.Count>0)Post(new{type="frames",frames});
             if(Interlocked.Exchange(ref s.Message,null) is {} msg)Status(msg);
             if(ticks%20==0&&Interlocked.Exchange(ref s.Dropped,0) is >0 and var lost)Status($"界面队列跳过 {lost} 条报文");

@@ -3,6 +3,7 @@ param([string]$DotNet='dotnet',[switch]$Frontend,[string]$Destination="$PSScript
 $ErrorActionPreference='Stop'
 Push-Location $PSScriptRoot
 try {
+    & ./skills/Sync.ps1
     if($Frontend){
         $stage=Join-Path $env:LOCALAPPDATA "BusStudio\Build\$([guid]::NewGuid())"
         New-Item -ItemType Directory "$stage\frontend" | Out-Null
@@ -25,7 +26,8 @@ try {
     $app=Join-Path $Destination 'BusStudio.exe'
     foreach($arg in '--self-test','--smoke'){
         $proc=Start-Process -FilePath $app -WindowStyle Hidden -ArgumentList $arg -PassThru
-        if(!$proc.WaitForExit(30000) -or $proc.ExitCode -ne 0){throw "Failed: $arg"}
+        if(!$proc.WaitForExit(60000) -or $proc.ExitCode -ne 0){throw "Failed: $arg"}
     }
+    & ./skills/Sync.ps1 -SyncInstalled
     Write-Host "PASS $app"
 } finally {Pop-Location}

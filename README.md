@@ -1,16 +1,18 @@
-# BusStudio 多协议上位机 · 0.6.0
+# BusStudio 多协议上位机 · 0.7.0
 
 Windows x64，.NET 10 + WinForms + WebView2，界面使用 Vue 3、TypeScript 和本地 CSS。正式方向为 AI 生成独立设备页面。工作台负责设备及通信，设备页使用 HTML、CSS、JavaScript，复杂组件可直接用 Vue。JSON 保存设备身份、通信和信号映射。取消手工画布和 JSON 控件布局。
 
 ## 第一次运行
 
-本次并行发布版打开 release/BusStudio-0.6.0/BusStudio.exe，常规构建默认输出 release/BusStudio/BusStudio.exe，保留整个发行目录，需安装 Edge WebView2 Runtime。内置演示系统默认离线模拟，调试工具默认断开。窗口右上切换主题，设置中可选择跟随系统。工作台启动进入“调试工作台”，支持搜索和卡片或列表显示。标签页的 × 仅关闭视图，不断开连接。首页删除设备需要确认，保留外部源文件，内置条目可点“恢复内置设备”。顶部“诊断”提供报文监控和数据记录。右上“开始记录”按设备保存原始 CSV。点击设备标题旁的通道名可切换连接。
+本次并行发布版打开 release/BusStudio-0.7.0/BusStudio.exe，常规构建默认输出 release/BusStudio/BusStudio.exe，保留整个发行目录，需安装 Edge WebView2 Runtime。内置演示系统默认离线模拟，调试工具默认断开。窗口右上切换主题，设置中可选择跟随系统。工作台启动进入“调试工作台”，支持搜索和卡片或列表显示。标签页的 × 仅关闭视图，不断开连接。首页删除设备需要确认，保留外部源文件，内置条目可点“恢复内置设备”。顶部“诊断”提供报文监控和数据记录。右上“开始记录”按设备保存原始 CSV。点击设备标题旁的通道名可切换连接。
 
 标签随窗口宽度自动收窄，标签较多时可通过下拉列表切换。鼠标中键可关闭标签。
 
-### 英飞源充电模块
+### 通用设备 SDK v1
 
-通过“导入设备”选择 [英飞源 V1.08](examples/infypower-v108/index.html)。需要 0.6.0 或更高版本的宿主。先阅读 [通信恢复与输出设定说明](examples/infypower-v108/README.md)。此页按地址聚合多帧数据，宿主仅允许确认后的扫描、停止轮询与点对点设定。专版允许确认后查询，禁止输出设定。
+首页选择“导入设备”，打开设备文件夹下的 index.html。旧版 driver 页面需重新导入新版设备包。运行时只需现有传输接口，增加设备不需要改动或编译工作台。设备私有协议放在独立目录 devices，发行版不包含这些目录。协议变更先断开再重新加载，专版需重新导出。
+
+参考 [通用 UDP 示例](examples/sdk-meter/index.html) 和 [SDK 手册](skills/busstudio-device/references/sdk.md)。device.json 声明接口和查询范围，protocol.js 在独立沙箱内解析报文并发布状态，app.js 通过 BusStudio.command 和 s.device 交互。preview.json 仅供离线预览。新增底层硬件驱动仍需更新宿主。
 
 ### 调试工具
 
@@ -48,11 +50,15 @@ CAN、串口和网口助手在“连接参数”页设置，连接成功后返�
 
 ## 让 AI 创建页面
 
-本机可使用 `$busstudio-ui`。项目内有 [Skill 源文件](skills/busstudio-ui/SKILL.md) 及 [页面接口](skills/busstudio-ui/references/contract.md)，新工位复制整个 skills/busstudio-ui 到用户的 .codex/skills 下。AI 在开发时生成页面，工作台本身不调用云模型。
+使用 [busstudio-device](skills/busstudio-device/SKILL.md) 编写完整设备包。PowerShell 7 下首次执行 ./skills/Sync.ps1 -Install。主程序或接口变动后人工核对文档与示例并验证，再执行 ./skills/Sync.ps1 -Review。本地 build.ps1 和 GitHub 发布检查版本、接口指纹与模板。构建验证后自动同步本机已管理的 Skill，遇到用户改动保留并提示。发行目录携带 Skill 副本，运行应用不会修改用户技能目录。
+
+旧版只读页面可使用 `$busstudio-ui`。项目内有 [Skill 源文件](skills/busstudio-ui/SKILL.md) 及 [页面接口](skills/busstudio-ui/references/contract.md)，新工位复制整个 skills/busstudio-ui 到用户的 .codex/skills 下。AI 在开发时生成页面，工作台本身不调用云模型。
 
 > 用 $busstudio-ui 给风机做一个可直接导入的双主题页面。通过 Modbus TCP 读站号 1，03 功能码，从协议地址 0 读 2 个寄存器。转速是无符号 rpm，温度是有符号 0.1 ℃，均为大端。显示转速表、温度、趋势和离线状态，提供模拟数据并验证。
 
-外部页面在受限 iframe 里运行，订阅只读工程值。宿主提供全局 Vue 3，不需要 Node、联网或把源码放进工作台工程。只导入可信页面。现阶段没有开放第三方页面直接写硬件的接口。普通映射通过工作台参数页调试。0.6.0 的英飞源驱动另提供受限的请求接口，页面无法直接发送任意 CAN 帧。
+外部页面在受限 iframe 里运行，订阅只读工程值。宿主提供全局 Vue 3，不需要 Node、联网或把源码放进工作台工程。只导入可信页面。SDK 的查询须由用户确认预设帧范围，动态写入逐批显示实际帧并请求确认。专版禁止动态写入。声明为查询的报文也可能改变硬件状态，务必核对协议。
+
+
 
 ## 构建与回归
 
