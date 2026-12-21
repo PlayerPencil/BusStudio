@@ -9,6 +9,7 @@ public sealed partial class Link : IAsyncDisposable
 {
     public RtuSlave? Slave { get; set; }
     private readonly ConcurrentDictionary<TcpClient,string> peerNames = new();
+    public string? LocalEndpoint {get;private set;}
     public string[] Peers => peerNames.Values.Order(StringComparer.Ordinal).ToArray();
     public void SetLines(bool dtr,bool rts)
     {
@@ -95,11 +96,12 @@ public sealed partial class Link : IAsyncDisposable
                     {
                         connect.CancelAfter(Math.Max(timeoutMs, 5000));
                         await client.ConnectAsync(host, Port(), connect.Token).ConfigureAwait(false);
+                        LocalEndpoint=client.Client.LocalEndPoint?.ToString();
                     }
                     break;
                 case "server":
                     listener = new TcpListener(Local(), Port());
-                    listener.Start();
+                    listener.Start();LocalEndpoint=listener.LocalEndpoint.ToString();
                     break;
                 case "udp":
                 case "multicast":
@@ -116,6 +118,7 @@ public sealed partial class Link : IAsyncDisposable
                         udp.Client.SetSocketOption(SocketOptionLevel.Socket, SocketOptionName.ReuseAddress, true);
                     }
                     udp.Client.Bind(new IPEndPoint(group ? IPAddress.Any : local, bind));
+                    LocalEndpoint=udp.Client.LocalEndPoint?.ToString();
                     if (group)
                     {
                         udp.JoinMulticastGroup(ip,local);

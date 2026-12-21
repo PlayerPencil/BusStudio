@@ -22,8 +22,9 @@ sealed partial class Studio
     {
         switch(type){
             case "scan":{
-                var ports=SerialPort.GetPortNames().Order().ToArray();
+                var ports=await Task.Run(CanDiscovery.SerialChoices);
                 Post(new{type="ports",ports});
+                if(m.Str("notify")=="True")Notice($"串口已刷新，共 {ports.Length} 个");
                 if(m.Str("kind")=="can"){
                     try{var adapters=await Task.Run(CanDiscovery.Scan);Post(new{type="adapters",adapters});}
                     catch(Exception ex){Post(new{type="adapters",adapters=Array.Empty<object>(),error=ex.Message});}
@@ -67,7 +68,7 @@ sealed partial class Session
     CancellationTokenSource? sequence;
     int sent;
     public object InstrumentState()=>new{type="instrument",scheduled=sequence!=null,sentCount=Volatile.Read(ref sent),
-        peers=Link?.Peers??[],unit=Slave?.Unit};
+        localEndpoint=Link?.LocalEndpoint,peers=Link?.Peers??[],unit=Slave?.Unit};
     public void CancelSequence()=>sequence?.Cancel();
     public void Schedule(JsonElement m)
     {
@@ -108,7 +109,9 @@ sealed partial class Session
     public async Task SendItem(Outgoing item,CancellationToken ct)
     {
         if(!Connected||Replaying||Slave!=null||Config.Str("protocol") is "rtu" or "tcp")throw new IOException("当前通道不可直接发送");
-        string target=item.Peer??Kind;
+        string target=item.Peer??(Kind switch{
+            "udp" or "multicast" or "tcp"=>Config.Str("host")+":"+Config.Num("port"),
+            "server"=>"全部客户端","serial"=>Config.Str("serialPort"),_=>Kind});
         if(Can!=null){
             await Can.SendAsync(item.Id,item.Bytes,ct,item.Extended,item.Remote,item.Dlc);
             target=$"0x{item.Id:X} CAN"+(Config.Str("fd")=="True"?" FD":"")+((item.Extended??item.Id>2047)?" EXT":" STD")+(item.Remote?$" RTR DLC={item.Dlc}":"");

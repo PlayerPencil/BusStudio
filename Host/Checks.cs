@@ -135,10 +135,38 @@ sealed partial class Studio
                 await Check("!document.body.innerText.includes('虚拟 CAN')");
                 await Check("document.querySelector('header .exit').getBoundingClientRect().right<=innerWidth+1 && document.querySelector('.brand').getBoundingClientRect().left>=0");
                 await Check("document.querySelector('.tabs').scrollWidth<=document.querySelector('.tabs').clientWidth+1");
+                if(key=="tool-serial"){
+                    await Check("!!document.querySelector('.port-picker select') && !!document.querySelector('[aria-label=刷新串口]')");
+                    await web.ExecuteScriptAsync("document.querySelector('[aria-label=刷新串口]').click()");
+                    await Check("Array.from(document.querySelectorAll('.port-picker option')).every(o=>o.disabled||o.text.includes(' — '))");
+                    await Check("document.querySelector('.toast')?.innerText.includes('串口已刷新')");
+                    await web.ExecuteScriptAsync("document.querySelector('.toast').click()");
+                }
+                if(key=="tool-master"){
+                    await web.ExecuteScriptAsync("document.querySelector('.tool-connect').click()");
+                    await Check("!!document.querySelector('dialog[open] .port-picker select')");
+                    await Capture("serial-settings");
+                    await web.ExecuteScriptAsync("document.querySelector('dialog .modalhead button').click()");
+                }
+                if(key=="tool-can"){
+                    await Check("!!document.querySelector('.summary')");
+                    active.Log(new("23:59:59.990","RX","0x181 CAN STD","0102"));
+                    active.Log(new("00:00:00.010","RX","0x181 CAN STD","0304"));
+                    await Check("document.querySelector('.summary tbody')?.rows.length===1 && document.querySelector('.summary tbody tr')?.cells[5].innerText==='20' && document.querySelector('.summary tbody tr')?.cells[6].innerText==='2'");
+                    await web.ExecuteScriptAsync("document.querySelector('.monitor [title^=清空]').click()");
+                    await web.ExecuteScriptAsync("document.querySelector('.switch button:last-child').click()");
+                    await Check("!document.querySelector('.summary')");
+                    await web.ExecuteScriptAsync("document.querySelector('.switch button').click()");
+                }
                 if(key=="tool-network"){
+                    await Check("document.querySelectorAll('.modes button').length===4");
+                    await web.ExecuteScriptAsync("document.querySelector('.modes button:nth-child(2)').click()");
+                    await Check("document.querySelector('.settings-pane').innerText.includes('监听端口')");
                     using var peer=new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback,0));
                     int port=((System.Net.IPEndPoint)peer.Client.LocalEndPoint!).Port;
-                    await Dispatch(Wire.Element(new{type="connect",config=new{kind="udp",port,host="127.0.0.1",localPort=0,localIp="127.0.0.1"}}));
+                    await web.ExecuteScriptAsync("document.querySelector('.modes button:nth-child(3)').click()");
+                    await Check("document.querySelectorAll('#terminal-config input').length===4");
+                    await web.ExecuteScriptAsync("(()=>{let a=document.querySelectorAll('#terminal-config input');['127.0.0.1','"+port+"','127.0.0.1','0'].forEach((v,i)=>{a[i].value=v;a[i].dispatchEvent(new Event('input'))});document.querySelector('button[form=terminal-config]').click()})()");
                     await Check("!!document.querySelector('.terminal .primary:enabled')");
                     await web.ExecuteScriptAsync("(()=>{let e=document.querySelector('.terminal textarea');e.value='1234';e.dispatchEvent(new Event('input'));document.querySelector('.terminal .primary').click()})()");
                     using var limit=new CancellationTokenSource(3000);
@@ -146,6 +174,7 @@ sealed partial class Studio
                     if(packet.Buffer is not ([0x12,0x34] or [49,50,51,52]))throw new Exception("网口发送内容异常");
                     await peer.SendAsync(packet.Buffer,packet.RemoteEndPoint,limit.Token);
                     await Check("document.querySelector('.terminal').innerText.includes('RX 1')");
+                    await Check("document.querySelector('.bound strong')?.innerText.startsWith('127.0.0.1:')");
                     await Capture(key);
                     await Dispatch(Wire.Element(new{type="disconnect"}));
                 }else{

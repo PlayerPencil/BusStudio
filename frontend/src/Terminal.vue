@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import {computed,ref,shallowRef,watch} from 'vue'
+import {computed,ref,shallowRef,watch,nextTick} from 'vue'
 import {ArrowDownLeft,ArrowUpRight,Pause,Play,Send,Copy,Trash2,Plus,Timer,Square,Download,FileUp,Save,Terminal as ConsoleIcon,Radio} from 'lucide-vue-next'
 import {send,fmt,type Frame,type Config} from './bridge'
 import {packet,blank,bytes,spaced,type Command} from './TerminalCodec'
@@ -63,11 +63,14 @@ function display(f:Frame){
   if(can.value||rxMode.value==='HEX')return spaced(f.hex)
   return decoder.value.decode(bytes(f.hex))
 }
+const filterPeer=ref('')
+watch(()=>p.config.kind,()=>{stream.value=false;direction.value='';filterPeer.value='';peer.value=''})
 const result=computed(()=>{
   const term=needle.value.trim().toLowerCase()
   const compact=term.replace(/\s+/g,'')
   const ids=filterId.value
   return inbox.value.filter(f=>{
+    if(server.value&&filterPeer.value&&String(f.id)!==filterPeer.value)return false
     if(direction.value&&f.dir!==direction.value)return false
     if(ids===false)return false
     if(ids){
@@ -82,6 +85,28 @@ const result=computed(()=>{
 })
 const limit=ref(200)
 const visible=computed(()=>result.value.slice(0,limit.value))
+const group=ref(true),asText=ref(true),timestamps=ref(true),follow=ref(true),viewport=ref<HTMLElement>()
+const serial=computed(()=>!can.value&&!network.value)
+const textMode=computed(()=>serial.value&&asText.value&&!stream.value)
+const summary=computed(()=>{
+ const byId=new Map<string,{frame:Frame,n:number,period:string}>()
+ if(can.value&&group.value)for(const f of result.value){
+  const key=f.dir+' '+String(f.id).replace(/ DLC=.*/,'')
+  const row=byId.get(key)
+  if(!row){byId.set(key,{frame:f,n:1,period:'—'});continue}
+  if(++row.n===2){
+   const t=(s:string)=>Date.parse('2000-01-01T'+s+'Z')
+   const ms=(t(row.frame.time)-t(f.time)+86400000)%86400000
+   row.period=Number.isFinite(ms)?String(ms):'—'
+  }
+ }
+ return [...byId.values()].sort((a,b)=>parseInt(idOf(a.frame),16)-parseInt(idOf(b.frame),16)).slice(0,limit.value)
+})
+watch([visible,stream,textMode,follow],async()=>{
+ if(!follow.value||!stream.value&&!textMode.value)return
+ await nextTick()
+ if(viewport.value)viewport.value.scrollTop=viewport.value.scrollHeight
+})
 const streamText=computed(()=>{
   const dec=new TextDecoder(rxMode.value==='GBK'?'gbk':'utf-8')
   let out=''
@@ -145,8 +170,8 @@ function transmit(cyclic:boolean){
 <div class="terminal">
 <section class="surface monitor">
   <div class="line bar">
-    <h3><Radio/>通信监视</h3>
-    <div class="rate"><span>↓ {{rx}}</span> <span>↑ {{tx}}</span> 帧/秒</div>
+    <h3><Radio/>{{can?'总线监视':network?'网络会话':'串口终端'}}</h3>
+
     <div class="push"/>
     <button v-if="can" @click="send('importMap')"><FileUp/>导入 DBC</button>
     <button @click="frozen=frozen?null:frames"><Play v-if="frozen"/><Pause v-else/>{{frozen?'继续':'暂停'}}</button>
@@ -155,6 +180,8 @@ function transmit(cyclic:boolean){
     <button title="清空监视区，不影响文件记录" @click="emit('clear');frozen=null;selection=undefined"><Trash2/>清空</button>
   </div>
   <div class="line filter">
+    <div class="switch" v-if="can"><button :class="{active:group}" @click="group=true">按 ID 汇总</button><button :class="{active:!group}" @click="group=false">逐帧</button></div>
+    <div class="switch" v-if="serial"><button :class="{active:asText}" @click="asText=true">文本</button><button :class="{active:!asText}" @click="asText=false;stream=false;direction=''">列表</button></div>
     <select v-model="direction" aria-label="方向" :disabled="stream"><option value="">全部方向</option><option value="RX">接收</option><option value="TX">发送</option></select>
     <template v-if="can">
       <input v-model="idText" class="idfilter" :class="{invalid:filterId===false}" placeholder="ID · 123 或 100-1FF" title="以十六进制输入 CAN ID 或范围">
@@ -162,14 +189,26 @@ function transmit(cyclic:boolean){
     </template>
     <template v-else>
       <select v-model="rxMode" aria-label="接收显示"><option>HEX</option><option>UTF-8</option><option>GBK</option></select>
-      <label v-if="!network||config.kind==='tcp'"><input type="checkbox" v-model="stream" @change="direction=stream?'RX':''">连续接收</label>
+      <label v-if="textMode"><input type="checkbox" v-model="timestamps">时间戳</label>
+      <label v-if="serial&&asText||config.kind==='tcp'"><input type="checkbox" v-model="stream" @change="direction=stream?'RX':''">连续接收</label>
+      <label v-if="stream||textMode"><input type="checkbox" v-model="follow">跟随</label>
     </template>
+    <select v-if="server" v-model="filterPeer" aria-label="筛选客户端"><option value="">全部客户端</option><option v-for="a in peers" :value="a">{{a}}</option></select>
     <input type="search" class="grow" v-model="needle" :placeholder="network?'筛选对端、HEX 或文本':'筛选标识或数据'">
     <select v-model.number="limit" aria-label="显示上限"><option v-for="n in [100,200,500,2000]" :value="n">最近 {{n}} 条</option></select>
   </div>
   <div v-if="can&&mapped&&Object.keys(mapped).length" class="mapped"><span v-for="(value,k) in mapped">{{k}} <b>{{fmt(value)}}</b></span></div>
-  <div class="viewport">
+  <div class="viewport" ref="viewport">
     <pre v-if="stream">{{streamText}}</pre>
+    <div class="console" v-else-if="textMode">
+     <div v-for="f in [...visible].reverse()" :class="f.dir" @dblclick="use(f)"><time v-if="timestamps">{{f.time}}</time><b>{{f.dir==='RX'?'收':'发'}}</b><code>{{display(f)}}</code></div>
+    </div>
+    <table v-else-if="can&&group" class="summary">
+     <thead><tr><th>CAN ID</th><th>方向</th><th>帧类型</th><th>字节</th><th>最新数据 · HEX</th><th title="最近两帧的时间差">周期 ms</th><th title="当前筛选缓存内的报文数">次数</th></tr></thead>
+     <tbody><tr v-for="{frame:f,n,period} in summary" :class="{chosen:selection===f}" @click="selection=f" @dblclick="use(f)">
+      <td>{{idOf(f)}}</td><td :class="f.dir">{{f.dir}}</td><td>{{String(f.id).slice(idOf(f).length).trim()}}</td><td>{{f.hex.length/2}}</td><td>{{display(f)}}</td><td>{{period}}</td><td>{{n}}</td>
+     </tr></tbody>
+    </table>
     <table v-else>
       <thead><tr><th>时间</th><th>方向</th><th>{{can?'CAN ID':network?'通信端点':'通道'}}</th><th v-if="can">帧信息</th><th>字节</th><th>数据 · {{can?'HEX':rxMode}}</th></tr></thead>
       <tbody><tr v-for="f in visible" :class="{chosen:selection===f}" @click="selection=selection===f?undefined:f" @dblclick="use(f)">
@@ -181,13 +220,13 @@ function transmit(cyclic:boolean){
     <div class="waiting" v-if="!visible.length"><ConsoleIcon/>{{filterId===false?'请检查 ID 范围':inbox.length?'没有匹配的数据':connected?'通道已连接，等待报文':'连接通道后开始接收'}}</div>
   </div>
   <div class="line bottom"><span class="RX">RX {{totals.rx}} 条 · {{totals.rb}} B</span><span class="TX">TX {{totals.tx}} 条 · {{totals.tb}} B</span>
-    <div class="push"/><span v-if="frozen">显示已暂停，采集继续</span><span v-else>{{visible.length}} / {{result.length}} 条匹配</span>
+    <div class="push"/><span v-if="frozen">显示已暂停，采集继续</span><span v-else>{{can&&group?summary.length+' 组 · '+result.length+' 帧':visible.length+' / '+result.length+' 条匹配'}}</span>
     <button v-if="selection&&!stream" @click="use(selection)">载入发送区</button><span v-else-if="!stream">双击报文可复用</span>
   </div>
 </section>
 <section class="surface composer">
   <div class="line bar">
-    <h3><Send/>发送指令</h3>
+    <h3><Send/>{{can?'发送帧':network?'发送数据':'发送区'}}</h3>
     <select v-if="server" aria-label="发送目标" v-model="peer">
       <option value="">广播到所有客户端 ({{peers?.length||0}})</option>
       <option v-for="addr in peers" :value="addr">{{addr}}</option>
@@ -200,7 +239,7 @@ function transmit(cyclic:boolean){
     <div class="queue">
       <div v-for="(cmd,i) in commands" :class="{active:i===idx}">
         <input v-if="batch" type="checkbox" v-model="cmd.enabled" :aria-label="'启用指令 '+(i+1)">
-        <button class="flat" @click="idx=i"><small>{{String(i+1).padStart(2,'0')}}</small><span>{{cmd.title||cmd.data||'未命名指令'}}</span></button>
+        <button class="flat" @click="idx=i"><small>{{can?'0x'+cmd.id.replace(/^0x/i,''):String(i+1).padStart(2,'0')}}</small><span>{{cmd.title||cmd.data||'未命名指令'}}</span></button>
       </div>
     </div>
     <div class="payload">
@@ -269,4 +308,18 @@ pre{padding:0 14px}.chosen td{background:var(--soft)}.TX,.RX{gap:4px;font-weight
 .warning{color:var(--red)}.remote{align-self:center;margin:auto}
 @media(max-width:1070px){.line{gap:6px}.editor{grid-template-columns:135px 1fr}.bar,.bottom,.filter{padding-inline:10px}.rate{display:none}.terminal button{padding-inline:7px}}
 @media(max-height:790px){.bar,.bottom{padding-block:6px}.queue{height:88px}.payload textarea{min-height:50px}.terminal{gap:8px;grid-template-rows:minmax(220px,1fr) auto}.monitor{min-height:220px}}
+.terminal{gap:0;grid-template-rows:minmax(230px,1fr) auto;container-type:inline-size}
+.terminal .surface{border-radius:9px 9px 0 0;box-shadow:none}
+.terminal .composer{border-radius:0 0 9px 9px;border-top:0}
+.monitor .bottom{background:var(--bg);min-height:32px;border-bottom:1px solid var(--line)}
+.bar h3{font-size:14px}.terminal .bar>button{background:transparent;border-color:transparent;padding:4px 6px}.terminal .bar>button:hover{background:var(--soft)}
+.line.filter{gap:6px}.line.filter input,.line.filter select{font-size:12px}
+.switch{display:flex;background:var(--bg);padding:2px;border-radius:6px}
+.switch button{border:0;background:transparent;color:var(--muted);font-size:12px;min-height:26px;padding:4px 9px}
+.switch .active{background:var(--panel);box-shadow:0 1px 4px #1421341a;color:var(--brand);font-weight:600}
+.console{padding:8px 12px;font:13px/1.6 Consolas,monospace}.console>div{align-items:baseline;gap:12px;padding:2px 0;font-weight:400}
+.console time{color:var(--muted)}.console code{overflow-wrap:anywhere;white-space:pre-wrap;min-width:0}.console b{flex:none}
+.summary td{width:auto;white-space:nowrap}.summary td:nth-child(5){width:100%;white-space:pre-wrap;overflow-wrap:anywhere;min-width:100px}.summary td:nth-child(2){display:table-cell}
+th{background:var(--bg);white-space:nowrap}td,th{padding:6px 9px}
+@container(max-width:820px){.bar,.filter,.bottom{padding-inline:10px}.monitor .bottom{gap:8px}.terminal button{font-size:12px;padding-inline:6px}.terminal input[type=number]{width:68px}.idfilter{width:125px}.editor{padding-inline:10px;grid-template-columns:118px minmax(0,1fr)}.terminal .bar button svg{display:none}.line{gap:5px}.terminal select{padding-inline:5px}.filter .grow{min-width:85px}.monitor .bottom>span:last-child{display:none}}
 </style>

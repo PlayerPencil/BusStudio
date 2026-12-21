@@ -1,3 +1,4 @@
+export type SerialChoice={port:string,name:string}
 export type Config = {
   handshake?:string,dtr?:boolean,rts?:boolean,deviceIndex?:number,deviceType?:number,timeoutMs?:number,
   kind:string,host:string,port:number,localPort:number,localIp:string,serialPort:string,baud:number,

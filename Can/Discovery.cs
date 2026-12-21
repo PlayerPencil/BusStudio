@@ -28,6 +28,30 @@ public static class CanDiscovery
 
     private delegate uint GetValue(ushort bus,byte parameter,out uint value,uint size);
 
+    public sealed record SerialChoice(string Port,string Name);
+    public static SerialChoice[] SerialChoices()
+    {
+        var names=new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase);
+        var list=SetupDiGetClassDevsW(0,0,0,6);
+        if(list!=-1){
+            try{
+                var data=new byte[4096];
+                Info di=new(){Size=Marshal.SizeOf<Info>()};
+                for(uint i=0;SetupDiEnumDeviceInfo(list,i,ref di);i++){
+                    if(!SetupDiGetDeviceRegistryPropertyW(list,ref di,12,out _,data,data.Length,out int used))continue;
+                    string title=Encoding.Unicode.GetString(data,0,used).TrimEnd('\0');
+                    var match=Regex.Match(title,@"(?i)[(（]?\b(COM\d+)\b[)）]?");
+                    if(!match.Success)continue;
+                    string label=title.Remove(match.Index,match.Length).Trim(' ','-','–');
+                    if(label.Length>0)names[match.Groups[1].Value]=label;
+                }
+            }finally{SetupDiDestroyDeviceInfoList(list);}
+        }
+        return System.IO.Ports.SerialPort.GetPortNames().Distinct(StringComparer.OrdinalIgnoreCase)
+            .OrderBy(port=>port.Length).ThenBy(port=>port)
+            .Select(port=>new SerialChoice(port,names.GetValueOrDefault(port,"设备名称未知"))).ToArray();
+    }
+
     static IEnumerable<CanAdapter> Peak()
     {
         nint dll;

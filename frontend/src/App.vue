@@ -27,7 +27,7 @@ function notify(msg:string){
 const defaults:Config={kind:'demo',host:'127.0.0.1',port:502,localIp:'0.0.0.0',localPort:0,serialPort:'COM1',baud:115200,parity:'None',dataBits:8,stopBits:1,protocol:'raw',backend:'auto',channel:0,bitrate:500000,fd:false,dataBitrate:2000000,ttl:1}
 const hardware=ref<any[]>([]),scanNote=ref(''),state=ref<any>({}),bank=ref<any>(),result=ref<any>()
 const home=ref(false),ready=ref(false),canRestore=ref(false),tabs=ref<string[]>([]),presets=ref<Config[]>([]),target=ref('')
-const config=ref(defaults),profile=shallowRef<Profile>(),profiles=ref<any[]>([]),runtime=ref(true),version=ref(''),productName=ref(''),ports=ref<string[]>([]),connected=ref(false),recording=ref(false)
+const config=ref(defaults),profile=shallowRef<Profile>(),profiles=ref<any[]>([]),runtime=ref(true),version=ref(''),productName=ref(''),ports=ref<import("./bridge").SerialChoice[]>([]),connected=ref(false),recording=ref(false)
 const values=shallowRef<(number|null)[]>([]),cells=shallowRef<number[]>([]),last=ref(''),history:Sample[]=[],tick=ref(0),session=ref(0)
 const frames=shallowRef<Frame[]>([]),frozen=shallowRef<Frame[]|null>(null),filter=ref(''),sendHex=ref(''),canId=ref('123')
 const mapped=ref<Record<string,number>>({}),entries=ref<Record<string,string>>({}),reply=ref(''),logPath=ref(''),product=ref('')
@@ -51,12 +51,14 @@ function reset(){
  frames.value=[];frozen.value=null;mapped.value={};entries.value={};reply.value=''
 }
 const tool=computed(()=>profile.value?.id.startsWith('tool-')&&!runtime.value?profile.value.id:'')
+const portMissing=ref(false),draftConfig=shallowRef<Config>()
+const terminal=computed(()=>['tool-can','tool-serial','tool-network'].includes(tool.value)&&page.value==='调试控制台')
 const rtu=computed(()=>tool.value==='tool-master'||tool.value==='tool-slave')
 const devices=computed(()=>profiles.value.filter(d=>!d.id.startsWith('tool-')))
 const primaryPage=computed(()=>tool.value?'调试控制台':'运行概览')
 const menus=computed(()=>tool.value?['调试控制台',...(tool.value==='tool-can'?['参数配置']:[]),'事件记录']:['运行概览','信号数据','参数配置','事件记录'])
 function goHome(){if(tool.value)send('stopSchedule');home.value=true}
-function scan(){scanNote.value='正在识别…';send('scan',{kind:config.value.kind})}
+
 const opened=computed(()=>tabs.value.map(id=>profiles.value.find(d=>d.id===id)).filter(Boolean))
 function selectDevice(id:string){
  if(tool.value&&id===profile.value?.id&&!home.value&&page.value===primaryPage.value)return
@@ -95,7 +97,7 @@ function receive(m:any){
    if(!m.home&&m.profile&&!m.runtime)pin(m.profile.id)
    reset();logPath.value="";profile.value=m.profile?{...m.profile,page:m.page,sourceKind:m.config?.kind}:undefined;profiles.value=m.profiles||[];runtime.value=!!m.runtime;version.value=m.version;productName.value=m.productName||m.profile?.title
    config.value={...defaults,...m.config};ports.value=m.ports||[];connected.value=m.connected;recording.value=m.recording
-   state.value={};bank.value=undefined;result.value=undefined;page.value=primaryPage.value;if(tool.value&&config.value.kind==='can'&&!connected.value)scan();product.value=m.profile?.title||"";break
+   state.value={};bank.value=undefined;result.value=undefined;page.value=primaryPage.value;product.value=m.profile?.title||"";break
   case 'instrument':state.value=m;break
   case 'ports':ports.value=m.ports;break
   case 'adapters':hardware.value=m.adapters;scanNote.value=m.error||(m.adapters.length?'':'未识别到 CAN 设备，可手动指定适配器');break
@@ -168,20 +170,28 @@ onMounted(async()=>{
   <div class="device">
    <div class="flex heading"><h1 :title="profile.title"><img v-if="profile.page?.image" class="mark" :src="'data:image/png;base64,'+profile.page.image" alt=""><component v-else :is="profile.id==='battery'?Battery:profile.id==='temperature'?Thermometer:Cpu"/>{{profile.title}}</h1>
    <span class="tag" :class="{active:connected}"><i class="dot" :class="{online:connected}"></i>{{connected?(config.kind==='demo'?'模拟中':'已连接'):'未连接'}}</span>
-   <button v-if="tool" class="tool-connect" @click="open('连接设置')"><SlidersHorizontal/>{{source}}<ChevronDown/></button>
+   <template v-if="terminal"><span v-if="connected" class="channel-summary">{{source}}</span></template>
+   <button v-else-if="tool" class="tool-connect" @click="open('连接设置')"><SlidersHorizontal/>{{source}}<ChevronDown/></button>
    <button v-else class="flat source" title="连接设置" @click="open('连接设置')"><SlidersHorizontal/>{{source}}</button>
-   <small v-if="tool==='tool-can'&&!connected&&config.backend==='auto'" class="scan-info">{{scanNote||(hardware.filter(a=>a.available).length!==1?'请在连接设置中选择适配器':'')}}</small>
+   <small v-if="!terminal&&tool==='tool-can'&&!connected&&config.backend==='auto'" class="scan-info">{{scanNote||(hardware.filter(a=>a.available).length!==1?'请在连接设置中选择适配器':'')}}</small>
    <span class="spacer"/>
    <button v-if="tool==='tool-serial'&&connected" @click="config.dtr=!config.dtr;send('lines',{dtr:!!config.dtr,rts:!!config.rts})" :class="{active:config.dtr}">DTR</button>
    <button v-if="tool==='tool-serial'&&connected" :disabled="config.handshake==='RequestToSend'" @click="config.rts=!config.rts;send('lines',{dtr:!!config.dtr,rts:!!config.rts})" :class="{active:config.rts}">RTS</button>
    <button class="flat" v-if="!runtime&&profile.page&&profile.id.startsWith('custom-')" title="重新加载页面" @click="send('reload')"><RefreshCw/>重新加载</button>
    <button v-if="!runtime" :class="{danger:recording}" :disabled="!connected&&!recording" @click="send('record')"><CircleDot/>{{recording?'停止记录':'开始记录'}}</button>
-   <button :class="{primary:!connected}" @click="connected?send('disconnect'):config.kind==='can'&&config.backend==='auto'&&hardware.filter(a=>a.available).length>1?open('连接设置'):send('connect',{config})"><Unlink v-if="connected"/><Plug v-else/>{{connected?'断开':'连接'}}</button></div>
+   <button v-if="terminal&&!connected" class="primary" form="terminal-config" :disabled="portMissing"><Plug/>连接</button>
+   <button v-else :class="{primary:!connected}" @click="connected?send('disconnect'):config.kind==='can'&&config.backend==='auto'&&hardware.filter(a=>a.available).length>1?open('连接设置'):send('connect',{config})"><Unlink v-if="connected"/><Plug v-else/>{{connected?'断开':'连接'}}</button></div>
    <nav><button v-for="t in menus" :class="{current:page===t}" @click="tool&&t!==page&&send('stopSchedule');page=t">{{t}}</button></nav>
   </div>
   <div class="content">
    <ModbusDesk v-if="rtu&&page==='调试控制台'" :key="tool" :slave="tool==='tool-slave'" :connected="connected" :reply="result" :bank="bank" :frames="frames"/>
-   <DebugTerminal v-else-if="tool&&page==='调试控制台'" :key="tool" v-bind="{config,connected,frames,rx,tx,mapped}" :peers="state.peers" :scheduled="state.scheduled" :sent-count="state.sentCount" @clear="frames=[]"/>
+   <div v-else-if="terminal" class="instrument">
+    <aside class="surface settings-pane"><h3><SlidersHorizontal/>连接参数</h3>
+    <Connection :key="tool+session" @draft="draftConfig=$event" @missing="portMissing=$event" inline :connected="connected" v-bind="{hardware,scanNote,tool,presets,defaults,config,ports}"/>
+    <div class="bound" v-if="connected&&tool==='tool-network'&&state.localEndpoint">本地端点<strong>{{state.localEndpoint}}</strong>
+    <template v-if="config.kind==='server'">在线客户端 · {{state.peers?.length||0}}<code v-for="p in state.peers">{{p}}</code></template></div>
+    </aside>
+   <DebugTerminal :key="tool" :config="connected?config:draftConfig||config" v-bind="{connected,frames,rx,tx,mapped}" :peers="state.peers" :scheduled="state.scheduled" :sent-count="state.sentCount" @clear="frames=[]"/></div>
    <Overview v-else-if="page==='运行概览'" :key="session" v-bind="{profile,values,cells,history,tick,connected,recording,source,last}"/>
    <Parameters v-else-if="page==='参数配置'" v-bind="{runtime,config,connected,reply,entries}"/>
    <section v-else-if="page==='信号数据'" class="surface">

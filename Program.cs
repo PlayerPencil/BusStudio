@@ -149,7 +149,7 @@ sealed partial class Studio : Form
     {
         Post(new{type="init",home=(home||active==null)&&!runtime&&!previewMode,canRestore=hidden.Count>0,
             profile=active?.Profile,page=active?.Page,profiles=Catalog(),runtime,productName=Text,version=VersionText,config=active?.Config,
-            presets=active==null?null:Presets(active.Profile),ports=SerialPort.GetPortNames(),recording=active?.Recording!=null,connected=active?.Connected??false});
+            presets=active==null?null:Presets(active.Profile),ports=CanDiscovery.SerialChoices(),recording=active?.Recording!=null,connected=active?.Connected??false});
         pulse.Start();
     }
     void Tick(object? sender,EventArgs args)
