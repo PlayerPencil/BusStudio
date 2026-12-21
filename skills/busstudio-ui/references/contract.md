@@ -1,0 +1,24 @@
+# BusStudio 0.3 页面接口
+
+## 页面
+
+工作台选择 index.html 时读取同目录 device.json 和可选的 style.css、app.js。仅选择 JSON 会打开内置通用仪表。离线 WebView2 在 sandbox iframe 中自动注入三者，外部页无宿主命令权限。index.html 只写 body 内部元素，无需 link 或 script 标签。CSS 和 JS 通过宿主内联。每个页面文件最大 2 MiB。使用内联 SVG、Canvas 或 data 图片，禁止外部资源、网络请求、同源存储和父窗口 DOM 访问。普通 app.js 可直接使用浏览器 API 和 BusStudio，Vue 全局对象包含模板编译器。不能直接导入 .vue、TypeScript、npm 包。
+
+~~~js
+const stop = BusStudio.subscribe(s => {
+  const v = s.values.temp
+  document.querySelector('#temp').textContent =
+    s.connected && Number.isFinite(v) ? v.toFixed(1) + ' ℃' : '—'
+})
+~~~
+
+回调含 connected、source（demo、serial、tcp、server、udp、multicast、can）、time、theme（light 或 dark）、values（信号 ID 到工程值或 null）、cells（可为空）。初始化、状态和主题切换也可能推送，按时间及数据去重。time 为本地显示时刻 HH:mm:ss.fff。图表历史需有上限。冻结显示不能中断采集。stop() 取消订阅。CSS 使用 var(--panel)、--bg、--ink、--muted、--line、--brand、--blue、--amber、--red、--soft、--green。也可用 html[data-theme="dark"]。
+
+## device.json
+
+UTF-8，最大 512 KiB。顶层 version=2、id、title、signals（1..256 项）。可选 frameLength、poll、canId、demoHex 或 demoFrames。禁止放入布局、样式、控件、计算脚本、端口凭据或 DLL。以 [示例映射](climate/device.json) 为准。
+
+- 信号提供唯一 id、name、unit、offset、type、scale，可选 bias。offset 为数据区 0 基字节偏移。工程值 = 原始值 × scale + bias。无单位用空字符串。u8、i8，16 或 32 位整数、32 位浮点加 le 或 be，例如 i16be、u32le、f32be。字节不足返回 null。
+- 原始串口及 TCP 固定帧长用 frameLength。省略或 0 表示按收到的块解析，不适用于需要重组的流。CAN 用十进制 canId 过滤。多帧映射、复杂位域、变长组帧和校验须另行验证宿主能力。
+- Modbus 轮询用 poll={unit,function,address,count,intervalMs}。function 仅 3 或 4，address 为 0 基协议地址，count 为 1..125 个寄存器，间隔 100..60000 ms。宿主提供响应的数据区，首寄存器 offset=0，第二个 offset=2，标准大端。现场选择对应 RTU 或 Modbus TCP。
+- demoHex 为无空格十六进制单帧。demoFrames 为 1..2048 个同格式字符串，模拟模式约每 100 ms 循环播放一帧，优先于 demoHex。00FD0269 按大端乘 0.1 为 25.3 ℃ 和 61.7 %。切到实际通道后不注入模拟帧。

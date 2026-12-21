@@ -1,0 +1,49 @@
+<div id="climate" v-cloak>
+  <div class="cl-head">
+    <strong><i :class="{live:connected}"></i>{{ !connected ? '已离线' : source==='demo' ? '模拟采样' : '在线采样' }}</strong>
+    <span>更新时间　{{ stamp || '—' }}</span>
+    <div class="cl-switch" aria-label="温度单位">
+      <button v-for="u in ['℃','℉']" :aria-pressed="unit===u" @click="unit=u">{{u}}</button>
+    </div>
+  </div>
+  <div class="cl-readings">
+    <section>
+      <h3><svg viewBox="0 0 24 24"><path d="M9 14V5a3 3 0 0 1 6 0v9a5 5 0 1 1-6 0ZM12 10v8m6-13h3m-3 4h2"/></svg>环境温度</h3>
+      <div class="cl-value">{{format(temp)}} <small>{{unit}}</small></div>
+      <div class="cl-scale">
+        <span v-if="temp!=null" :style="{left:clamp((temp+20)/80*100)+'%'}"></span>
+      </div>
+      <div class="cl-ticks"><span v-for="n in [-20,0,20,40,60]">{{convert(n)}}</span></div>
+    </section>
+    <section>
+      <h3><svg viewBox="0 0 24 24"><path d="M12 2C9 7 5 11 5 15a7 7 0 0 0 14 0C19 11 15 7 12 2ZM8 15a4 4 0 0 0 4 4"/></svg>相对湿度</h3>
+      <div class="cl-value">{{format(rh,false)}} <small>%</small></div>
+      <div class="cl-meter"><div :style="{width:(rh??0)+'%'}"></div></div>
+      <div class="cl-ticks"><span v-for="n in [0,25,50,75,100]">{{n}}</span></div>
+    </section>
+    <section>
+      <h3><svg viewBox="0 0 24 24"><path d="M7 15a5 5 0 0 1 0-10 6 6 0 0 1 11 2 4 4 0 0 1 0 8M9 17l-2 4m7-4-2 4"/></svg>露点估算</h3>
+      <div class="cl-value">{{format(dew)}} <small>{{unit}}</small></div>
+      <div class="cl-note">{{dew==null?'等待有效温湿度数据':'比环境温度低 '+((temp-dew)*(unit==='℃'?1:1.8)).toFixed(1)+' '+unit}}</div>
+    </section>
+  </div>
+  <section class="cl-chart">
+    <div class="cl-head">
+      <h3>采样趋势</h3>
+      <div class="cl-switch">
+        <button v-for="(name,k) in names" :aria-pressed="field===k" @click="field=k">{{name}}</button>
+      </div>
+      <button @click="frozen=frozen?null:history.slice()">{{frozen?'恢复刷新':'冻结曲线'}}</button>
+    </div>
+    <div class="cl-plot" @mousemove="hover" @mouseleave="cursor=null">
+      <div class="cl-hline" v-for="n in 5" :style="{top:(n-1)*25+'%'}"><span>{{format(chart.high-(n-1)*chart.span/4,field!=='rh')}}</span></div>
+      <svg v-if="chart.count" viewBox="0 0 1000 100" preserveAspectRatio="none">
+        <path fill="none" :d="chart.path" :stroke="field==='rh'?'var(--blue)':'var(--brand)'" stroke-width="2.5" vector-effect="non-scaling-stroke"/>
+      </svg>
+      <div v-else class="cl-empty">暂无有效样本</div>
+      <div v-if="point" class="cl-marker" :style="{left:point.x+'%'}"><span :class="{right:point.x>60}">{{point.stamp}}　{{format(point[field],field!=='rh')}} {{suffix}}</span></div>
+    </div>
+    <div class="cl-stats"><span>有效样本 <b>{{chart.count}}</b> / {{samples.length}}</span><span v-for="(v,i) in chart.stats">{{['最低','平均','最高'][i]}} <b>{{format(v,field!=='rh')}}</b> {{suffix}}</span></div>
+  </section>
+  <div class="cl-note">趋势保留最近 300 个显示样本。冻结仅影响曲线和区间统计。</div>
+</div>
