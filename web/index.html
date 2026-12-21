@@ -1,0 +1,32 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<style>
+body{margin:0;background:#f2f5f8;color:#172f43;font:15px "Microsoft YaHei UI"}
+header,main{padding:24px 6%}header{background:#122e43;color:white;display:flex;align-items:center;gap:24px}
+strong{font-size:19px}button{margin-left:auto;background:#74e2c5;border:none;padding:11px 20px;border-radius:7px;cursor:pointer;font:inherit}
+section{display:grid;gap:18px}article{background:white;border:1px solid #dae3ea;padding:24px;border-radius:12px;overflow-wrap:anywhere}
+b{display:block;font:600 36px Consolas;color:#00786a;margin-top:14px}
+footer{margin-top:24px;color:#516779}code{margin-left:16px;letter-spacing:2px}
+</style>
+<header><strong>多协议上位机</strong>离线模拟 · 10 Hz<button>导入设备描述</button></header>
+<main><h1></h1><section></section><footer>模拟帧数据<code></code></footer></main>
+<script>
+const bridge=window.chrome.webview, grid=document.querySelector('section');
+let cells=[];
+document.querySelector('button').onclick=()=>bridge.postMessage('open');
+bridge.addEventListener('message',({data})=>{
+ if(data.Signals){
+  document.querySelector('h1').textContent=data.Title;
+  grid.style.gridTemplateColumns='repeat('+data.Columns+',minmax(0,1fr))';
+  grid.replaceChildren();
+  cells=data.Signals.map(s=>{
+   const tile=document.createElement('article'), value=document.createElement('b');
+   tile.append(s.Name+' / '+s.Unit,value); grid.append(tile); return value;
+  });
+ }else{
+  data.values.forEach((v,i)=>cells[i].textContent=String(+v.toFixed(4)));
+  document.querySelector('code').textContent=data.hex;
+  if(data.bench)bridge.postMessage('ack');
+ }
+});
+bridge.postMessage('ready');
+</script></html>
