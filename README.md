@@ -14,3 +14,6 @@ Windows x64 优先。参考 [DAPLinkAssistant 0f839a4](https://github.com/Player
 - 运行 `dotnet run -c Release -- --bench` 在程序输出目录生成 bench.log。隐藏窗口测试完成自动退出。
 
 见 [开发规划](PLAN.md)。当前仅实现 M0，所有硬件和标准协议尚待接入。
+## 产品规划与设计预览
+
+请先读 [前端、独立专版与更新实施方案](docs/roadmap.md)，阶段顺序以新版为准。用浏览器打开 [交互设计稿](docs/preview.html)，可切换主题、设备、时间范围和工作台/专版模式。导出和更新仅演示交互。后续默认直接在项目目录交付，不生成压缩包。
