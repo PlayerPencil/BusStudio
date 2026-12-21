@@ -63,9 +63,19 @@ function selectDevice(id:string){
  if(id===profile.value?.id){home.value=false;page.value=primaryPage.value;pin(id)}
  else send('select',{id})
 }
+const shortNames:Record<string,string>={'tool-master':'RTU 主机','tool-slave':'RTU 从机','tool-can':'CAN','tool-serial':'串口','tool-network':'网口',battery:'电池管理',motor:'电机控制',temperature:'温度采集'}
+const tabWidth=ref(window.innerWidth)
+window.addEventListener('resize',()=>tabWidth.value=window.innerWidth)
+const tabCapacity=computed(()=>Math.max(3,Math.floor((tabWidth.value-555)/55)))
+const visibleTabs=computed(()=>{
+ const all=opened.value,n=tabCapacity.value
+ if(all.length<=n)return all
+ const i=all.findIndex(d=>d.id===profile.value?.id)
+ return i>=n?[...all.slice(0,n-1),all[i]]:all.slice(0,n)
+})
 function pin(id:string){
  if(!tabs.value.includes(id))tabs.value.push(id)
- requestAnimationFrame(()=>document.querySelector('.open-tab.active')?.scrollIntoView({block:'nearest',inline:'nearest'}))
+
 }
 function closeTab(id:string){
  tabs.value=tabs.value.filter(x=>x!==id)
@@ -79,6 +89,7 @@ function chooseExport(){
 function receive(m:any){
  switch(m.type){
   case 'init':
+   if(profile.value?.id!==m.profile?.id)notice.value=''
    ready.value=true;home.value=!!m.home;canRestore.value=!!m.canRestore
    presets.value=m.presets||[];tabs.value=tabs.value.filter(id=>m.profiles.some((d:any)=>d.id===id))
    if(!m.home&&m.profile&&!m.runtime)pin(m.profile.id)
@@ -132,12 +143,13 @@ onMounted(async()=>{
 <template>
 <header class="flex">
  <div class="brand" @mousedown.left="win('drag')"><img v-if="runtime&&profile?.page?.image" class="mark" :src="'data:image/png;base64,'+profile.page.image" alt=""><i v-else></i>{{runtime&&profile?productName:'BusStudio'}}</div>
- <div v-if="ready&&!runtime" class="tabs" @wheel.prevent="($event.currentTarget as HTMLElement).scrollLeft+=$event.deltaY||$event.deltaX">
+ <div v-if="ready&&!runtime" class="tabs">
   <button class="flat home-tab" :class="{active:home}" @click="goHome"><House/>首页</button>
-  <div v-for="d in opened" class="open-tab" :class="{active:!home&&profile?.id===d.id}">
-   <button class="flat" :title="d.title" @click="selectDevice(d.id)"><img v-if="d.image" class="mark" :src="'data:image/png;base64,'+d.image" alt=""><component v-else :is="d.id==='battery'?Battery:d.id==='temperature'?Thermometer:Cpu"/><span>{{d.title}}</span></button>
+  <div v-for="d in visibleTabs" :key="d.id" class="open-tab" @auxclick.middle.prevent="closeTab(d.id)" :class="{active:!home&&profile?.id===d.id}">
+   <button class="flat" :title="d.title" @click="selectDevice(d.id)"><img v-if="d.image" class="mark" :src="'data:image/png;base64,'+d.image" alt=""><component v-else :is="d.id==='battery'?Battery:d.id==='temperature'?Thermometer:Cpu"/><span class="full-name">{{d.title}}</span><span class="short-name">{{shortNames[d.id]||d.title}}</span></button>
    <button class="flat tab-x" title="关闭标签，保持连接" @click="closeTab(d.id)"><X/></button>
   </div>
+  <label v-if="opened.length>visibleTabs.length" class="all-tabs" title="所有标签页"><ChevronDown/><select aria-label="所有标签页" :value="home?'':profile?.id" @change="selectDevice(($event.target as HTMLSelectElement).value)"><option value="" disabled>所有标签页</option><option v-for="d in opened" :value="d.id">{{d.title}}</option></select></label>
   <button class="flat" title="导入设备" @click="tool&&send('stopSchedule');send('import')"><Plus/></button>
  </div>
  <div class="drag" @mousedown.left="win('drag')" @dblclick="win('max')"></div>

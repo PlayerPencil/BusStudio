@@ -134,6 +134,7 @@ sealed partial class Studio
                 await Check(key is "tool-master" or "tool-slave"?"!!document.querySelector('.rtu')":"!!document.querySelector('.terminal')");
                 await Check("!document.body.innerText.includes('虚拟 CAN')");
                 await Check("document.querySelector('header .exit').getBoundingClientRect().right<=innerWidth+1 && document.querySelector('.brand').getBoundingClientRect().left>=0");
+                await Check("document.querySelector('.tabs').scrollWidth<=document.querySelector('.tabs').clientWidth+1");
                 if(key=="tool-network"){
                     using var peer=new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback,0));
                     int port=((System.Net.IPEndPoint)peer.Client.LocalEndPoint!).Port;
@@ -149,11 +150,18 @@ sealed partial class Studio
                     await Dispatch(Wire.Element(new{type="disconnect"}));
                 }else{
                     if(key=="tool-slave"){
-                        await Check("document.querySelectorAll('.rtu tbody tr').length===16");
+                        await Check("document.querySelectorAll('.rtu tbody td').length===100 && document.querySelector('.rtu td').innerText==='0'");
+                        await web.ExecuteScriptAsync("document.querySelector('.rtu td').dispatchEvent(new MouseEvent('dblclick'))");
+                        await Check("!!document.querySelector('.rtu dialog[open]')");
                         await web.ExecuteScriptAsync("(()=>{let e=document.querySelector('.rtu textarea');e.value=Array.from({length:16},(_,i)=>i+100).join(' ');e.dispatchEvent(new Event('input'))})()");
-                        await Check("!!document.querySelector('.rtu button.primary:enabled')");
-                        await web.ExecuteScriptAsync("document.querySelector('.rtu button.primary').click()");
-                        await Check("document.querySelector('.rtu tbody').innerText.includes('0064')");
+                        await Check("!!document.querySelector('.rtu dialog button.primary:enabled')");
+                        await web.ExecuteScriptAsync("document.querySelector('.rtu dialog button.primary').click()");
+                        await Check("document.querySelector('.rtu td').innerText==='100' && document.querySelectorAll('.rtu td')[15].innerText==='115'");
+                        await web.ExecuteScriptAsync("document.querySelectorAll('.rtu td')[1].dispatchEvent(new MouseEvent('dblclick'))");
+                        await Check("document.querySelector('.rtu dialog[open] textarea')?.value==='101'");
+                        await web.ExecuteScriptAsync("(()=>{let e=document.querySelector('.rtu textarea');e.value='321';e.dispatchEvent(new Event('input'));document.querySelector('.rtu dialog button.primary').click()})()");
+                        await Check("Array.from(document.querySelectorAll('.rtu td')).slice(0,3).map(x=>x.innerText).join(',')==='100,321,102'");
+                        await Check("document.querySelector('.tabs').innerText.includes('主机') && document.querySelector('.tabs').innerText.includes('从机')");
                     }
                     await Capture(key);
                 }
