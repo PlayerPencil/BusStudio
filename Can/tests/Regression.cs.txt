@@ -30,10 +30,35 @@ var cfg=JsonSerializer.SerializeToElement(new {backend="virtual"});
 var done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 await a.StartAsync(cfg,(_,_,_)=>{},Console.WriteLine,default);
 await b.StartAsync(cfg,(id,d,s)=>{Check(id==n+0x800&&s=="CAN EXT"&&BitConverter.ToInt32(d)==n);if(++n==total)done.TrySetResult(true);},Console.WriteLine,default);
-await c.StartAsync(JsonSerializer.SerializeToElement(new{channel=1}),(_,_,_)=>throw new Exception("channel isolation"),Console.WriteLine,default);
+await c.StartAsync(JsonSerializer.SerializeToElement(new{backend="virtual",channel=1}),(_,_,_)=>throw new Exception("channel isolation"),Console.WriteLine,default);
 for(int i=0;i<total;i++)await a.SendAsync((uint)i+0x800,BitConverter.GetBytes(i),default);
 await done.Task.WaitAsync(TimeSpan.FromSeconds(5));
 try{await a.SendAsync(1,new byte[9],default);Check(false);}catch(ArgumentException){}
 Console.WriteLine($"PASS {n} frames, CANopen, DBC, EDS, SLCAN, gs_usb timing");
 
 
+
+Check(SlcanPort.Parse("r1238") is {Remote:true,Extended:false,Dlc:8,Data.Length:0});
+Check(SlcanPort.Parse("R000001234") is {Remote:true,Extended:true,Dlc:4,Id:0x123});
+Check(SlcanPort.Parse("r1239")==null);
+Check(CanDiscovery.Identify("","USB Serial (COM3)","Generic",true,_=>true)==null);
+Check(CanDiscovery.Identify("","USB SLCAN (COM3)","Generic",true,_=>true) is {Backend:"slcan",SerialPort:"COM3"});
+Check(CanDiscovery.Identify("USB"+@"\VID_1D50&PID_606F","USB Device","Generic",true,_=>true) is {Backend:"gs_usb",Available:true});
+Check(CanDiscovery.Identify("","USBCAN-I","广成",true,_=>true) is {Backend:"gcan",DeviceType:3,Available:true});
+Check(CanDiscovery.Identify("","USBCAN-II","ZLG",true,_=>true) is {Backend:"zlg",DeviceType:4,Available:true});
+Check(CanDiscovery.Identify("","USBCANFD-200U","ZLG",true,_=>false) is {Backend:"zcan",DeviceType:41,Available:false});
+Check(CanDiscovery.Identify("","USBCAN-II","Generic",true,_=>true)==null);
+CanAdapter connected=new("pcan","test",Channel:3);
+Check(CanDiscovery.Select([connected,new("gcan","missing",Available:false)])==connected);
+try{CanDiscovery.Select([connected,connected]);Check(false);}catch(IOException){}
+try{CanDiscovery.Select([]);Check(false);}catch(IOException){}
+await using var special=new CanLink();
+var remote=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+await special.StartAsync(JsonSerializer.SerializeToElement(new{backend="virtual",channel=3}),
+    (id,data,kind)=>{if(id==0x123 && data.Length==0 && kind=="CAN EXT RTR DLC=8")remote.TrySetResult(true);},Console.WriteLine,default);
+await special.SendAsync(0x123,[],default,true,true,8);
+await remote.Task.WaitAsync(TimeSpan.FromSeconds(2));
+try{await special.SendAsync(0x800,[],default,false);Check(false);}catch(ArgumentException){}
+try{await special.SendAsync(0x123,[0],default,true,true,1);Check(false);}catch(ArgumentException){}
+Console.WriteLine("PASS PnP classification, auto selection, standard/extended and remote CAN");
+Console.WriteLine("Live discovery: "+JsonSerializer.Serialize(CanDiscovery.Scan(),new JsonSerializerOptions(JsonSerializerDefaults.Web)));

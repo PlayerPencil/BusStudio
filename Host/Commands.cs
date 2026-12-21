@@ -14,17 +14,19 @@ sealed partial class Studio
     {
         var selectedSession=active;
         string type=m.Str("type");
-        if(runtime&&type is not ("ready" or "window" or "connect" or "disconnect" or "update" or "modbus" or "canopen"))
+        if(runtime&&type is not ("scan" or "ready" or "window" or "connect" or "disconnect" or "update" or "modbus" or "canopen"))
             throw new UnauthorizedAccessException("专版未授权此操作");
         if(selectedSession==null&&type is not ("window" or "ready" or "restore" or "import" or "update"))return;
         var s=selectedSession!;
         if(selectedSession?.Opening==true&&type is not ("window" or "ready" or "disconnect"))throw new IOException("通道正在连接");
         switch(type){
+            case "scan":case "schedule":case "stopSchedule":case "slave":case "lines":
+                await InstrumentCommand(s,type,m);break;
             case "window":Window(m.Str("action"));break;
             case "ready":Init(true);break;
             case "restore":LoadBuiltins(true);active??=devices.Values.FirstOrDefault()!;Init(true);break;
             case "remove":await Remove(m.Str("id"));break;
-            case "select":active=devices[m.Str("id")];Init();break;
+            case "select":s.CancelSequence();active=devices[m.Str("id")];Init();break;
             case "connect":{
                 if(s.Replaying)throw new IOException("请先断开回放");
                 var cfg=m.GetProperty("config");
@@ -40,7 +42,7 @@ sealed partial class Studio
                 await s.Stop();if(active==s)Status("已断开");break;
             case "send":
                 if(s.Replaying)throw new IOException("回放期间不能发送");
-                await s.Send(checked((uint)m.Num("id")),Convert.FromHexString(m.Str("hex")));break;
+                await s.SendItem(Session.Outgoing.Parse(m),s.Life.Token);break;
             case "canopen":{
                 if(s.Can==null||!s.Connected)throw new IOException("请先连接 CAN 通道");
                 var action=m.Str("action");
@@ -57,8 +59,10 @@ sealed partial class Studio
             case "modbus":{
                 var func=m.GetProperty("function").GetByte();
                 if(runtime&&func is not (1 or 2 or 3 or 4))throw new UnauthorizedAccessException("专版只读");
+                try{
                 var bytes=await s.Query(m.GetProperty("unit").GetByte(),func,m.GetProperty("address").GetUInt16(),m.GetProperty("count").GetUInt16(),m.GetProperty("values").Deserialize<ushort[]>()??[]);
-                if(active==s)Post(new{type="modbus",hex=Convert.ToHexString(bytes)});
+                if(active==s)Post(new{type="modbus",request=m.Str("request"),hex=Convert.ToHexString(bytes)});
+                }catch(Exception ex) when(m.Str("request")!=""){if(active==s)Post(new{type="modbus",request=m.Str("request"),error=ex.Message});}
                 break;
             }
             case "import":
@@ -110,6 +114,7 @@ sealed partial class Studio
                 if(dest.ShowDialog(this)!=DialogResult.OK)break;
                 var name=m.Str("name");
                 var selected=devices[m.Str("id",s.Profile.Id)];
+                if(selected.Profile.Id.StartsWith("tool-"))throw new IOException("调试工具不属于设备专版");
                 var executable=await Task.Run(()=>Product.Export(Root,dest.SelectedPath,name,selected.Profile,selected.Config,selected.Page));
                 MessageBox.Show(this,executable,"导出成功");break;
             }

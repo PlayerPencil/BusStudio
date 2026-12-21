@@ -44,7 +44,7 @@ sealed partial class Studio : Form
     bool runtime=>product!=null;
     bool closing,finished,smoke;
     int ticks;
-    internal static JsonElement DefaultConfig=>Wire.Element(new{kind="demo",host="127.0.0.1",port=502,localPort=0,localIp="0.0.0.0",serialPort="COM1",baud=115200,parity="None",dataBits=8,stopBits=1,protocol="raw",backend="virtual",channel=0,bitrate=500000});
+    internal static JsonElement DefaultConfig=>Wire.Element(new{kind="demo",host="127.0.0.1",port=502,localPort=0,localIp="0.0.0.0",serialPort="COM1",baud=115200,parity="None",dataBits=8,stopBits=1,protocol="raw",backend="auto",channel=0,bitrate=500000});
 
     readonly bool previewMode;
     public Studio(bool test,string? preview)
@@ -72,6 +72,7 @@ sealed partial class Studio : Form
         }
         else{
             LoadBuiltins();
+            RegisterInstruments();
             if(!smoke)foreach(var file in Directory.GetFiles(folder,"custom-*.json")){
                 try{
                     if(file.EndsWith(".local.json"))continue;
@@ -141,7 +142,7 @@ sealed partial class Studio : Form
         if(!closing&&view.CoreWebView2!=null)view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(value,Wire.Json));
     }
     void Notice(string message)=>Post(new{type="notice",message});
-    void Status(string message)=>Post(new{type="status",message,connected=active?.Connected??false,recording=active?.Recording!=null});
+    void Status(string message)=>Post(new{type="status",message,config=active?.Config,connected=active?.Connected??false,recording=active?.Recording!=null});
     object Catalog()=>devices.Values.Select(s=>new{s.Profile.Id,s.Profile.Title,s.Profile.Icon,image=s.Page?.Image,connected=s.Connected,kind=s.Kind,recording=s.Recording!=null,
             count=s.Profile.Signals.Length,interfaces=s.Profile.Connections?.Select(c=>c.Str("kind"))});
     void Init(bool home=false)
@@ -161,6 +162,7 @@ sealed partial class Studio : Form
                 for(int n=0;n<2048&&s.Frames.Reader.TryRead(out _);n++){}
                 continue;
             }
+            if(ticks%5==0&&s.Profile.Id.StartsWith("tool-"))Post(s.InstrumentState());
             if(Interlocked.Exchange(ref s.Latest,null) is {} data)Post(data);
             if(Interlocked.Exchange(ref s.CanReply,null) is {} response)Post(new{type="modbus",hex=response});
             if(Interlocked.Exchange(ref s.Mapped,null) is {} vals)Post(new{type="mapped",values=vals});

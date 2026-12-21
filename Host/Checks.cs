@@ -20,6 +20,7 @@ static class Checks
             var src=JsonSerializer.Serialize(p with {Signals=[p.Signals[0],p.Signals[0]]},Wire.Json);
             try{Profile.Parse(src,"test");throw new Exception("重复信号未拒绝");}catch(InvalidDataException){}
             RunBus(p).GetAwaiter().GetResult();
+            RunTerminal().GetAwaiter().GetResult();
             var parent=Environment.GetEnvironmentVariable("BUSSTUDIO_TEST_EXPORT");
             if(!string.IsNullOrEmpty(parent)){
                 Product.Export(root,parent,"电池监控",p,Studio.DefaultConfig);
@@ -29,6 +30,28 @@ static class Checks
         }
         if(!File.Exists(Path.Combine(root,"web","studio","app.js")))throw new FileNotFoundException("前端缺失");
         return 0;
+    }
+    static async Task RunTerminal()
+    {
+        using var peer=new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback,0));
+        int port=((System.Net.IPEndPoint)peer.Client.LocalEndPoint!).Port;
+        var cfg=Wire.Element(new{kind="udp",host="127.0.0.1",port,localIp="127.0.0.1",localPort=0});
+        await using var s=new Session(new Profile(2,"网口调试助手",[],"tool-network"),cfg);
+        await s.Open(cfg);
+        using var limit=new CancellationTokenSource(4000);
+        s.Schedule(Wire.Element(new{items=new[]{new{hex="AB"},new{hex="CD"}},count=2,interval=15}));
+        foreach(var expected in new byte[]{0xab,0xcd,0xab,0xcd}){
+            var packet=await peer.ReceiveAsync(limit.Token);
+            if(packet.Buffer.Length!=1||packet.Buffer[0]!=expected)throw new Exception("批量发送顺序错误");
+            await peer.SendAsync(packet.Buffer,packet.RemoteEndPoint,limit.Token);
+        }
+        while(s.Recent().Count(f=>f.Dir=="RX")<4||Wire.Element(s.InstrumentState()).GetProperty("scheduled").GetBoolean())
+            await Task.Delay(10,limit.Token);
+        s.Schedule(Wire.Element(new{items=new[]{new{hex="01"}},count=0,interval=100}));
+        await peer.ReceiveAsync(limit.Token);
+        s.CancelSequence();
+        await Task.Delay(220,limit.Token);
+        if(peer.Available!=0||Wire.Element(s.InstrumentState()).GetProperty("scheduled").GetBoolean())throw new Exception("循环未停止");
     }
     static async Task RunBus(Profile p)
     {
@@ -77,6 +100,7 @@ sealed partial class Studio
         }
         if(!runtime){
             await web.ExecuteScriptAsync("document.documentElement.classList.remove('dark')");
+            await Check("document.querySelectorAll('.tool-row button').length===5 && document.querySelectorAll('.open-card').length===3");
             await Capture("home");
             await web.ExecuteScriptAsync("document.documentElement.classList.add('dark')");
             await Capture("home-dark");
@@ -104,14 +128,36 @@ sealed partial class Studio
             await Capture("settings");
             await web.ExecuteScriptAsync("document.querySelector('dialog .modalhead button').click()");
             try{await Dispatch(Wire.Element(new{type="connect",config=new{kind="udp"}}));throw new Exception("接口限制无效");}catch(InvalidDataException){}catch(IOException){}
-            await Dispatch(Wire.Element(new{type="connect",config=new{kind="can"}}));
-            if(!active.Connected||active.Config.Str("protocol")!="canopen")throw new Exception("预设未生效");
-            await Dispatch(Wire.Element(new{type="disconnect"}));
-            await Check("!!document.querySelector('.heading button.primary')");
-            await web.ExecuteScriptAsync("document.querySelector('.heading button.primary').click()");
-            await Check("document.querySelector('.heading .tag')?.innerText.includes('已连接')");
-            if(active.Can==null)throw new Exception("直接连接失败");
-            await Dispatch(Wire.Element(new{type="disconnect"}));
+            foreach(var key in new[]{"tool-can","tool-serial","tool-network","tool-master","tool-slave"}){
+                await Dispatch(Wire.Element(new{type="select",id=key}));
+                await Check("document.querySelector('.heading h1')?.innerText.includes("+System.Text.Json.JsonSerializer.Serialize(active.Profile.Title)+")");
+                await Check(key is "tool-master" or "tool-slave"?"!!document.querySelector('.rtu')":"!!document.querySelector('.terminal')");
+                await Check("!document.body.innerText.includes('虚拟 CAN')");
+                await Check("document.querySelector('header .exit').getBoundingClientRect().right<=innerWidth+1 && document.querySelector('.brand').getBoundingClientRect().left>=0");
+                if(key=="tool-network"){
+                    using var peer=new System.Net.Sockets.UdpClient(new System.Net.IPEndPoint(System.Net.IPAddress.Loopback,0));
+                    int port=((System.Net.IPEndPoint)peer.Client.LocalEndPoint!).Port;
+                    await Dispatch(Wire.Element(new{type="connect",config=new{kind="udp",port,host="127.0.0.1",localPort=0,localIp="127.0.0.1"}}));
+                    await Check("!!document.querySelector('.terminal .primary:enabled')");
+                    await web.ExecuteScriptAsync("(()=>{let e=document.querySelector('.terminal textarea');e.value='1234';e.dispatchEvent(new Event('input'));document.querySelector('.terminal .primary').click()})()");
+                    using var limit=new CancellationTokenSource(3000);
+                    var packet=await peer.ReceiveAsync(limit.Token);
+                    if(packet.Buffer is not ([0x12,0x34] or [49,50,51,52]))throw new Exception("网口发送内容异常");
+                    await peer.SendAsync(packet.Buffer,packet.RemoteEndPoint,limit.Token);
+                    await Check("document.querySelector('.terminal').innerText.includes('RX 1')");
+                    await Capture(key);
+                    await Dispatch(Wire.Element(new{type="disconnect"}));
+                }else{
+                    if(key=="tool-slave"){
+                        await Check("document.querySelectorAll('.rtu tbody tr').length===16");
+                        await web.ExecuteScriptAsync("(()=>{let e=document.querySelector('.rtu textarea');e.value=Array.from({length:16},(_,i)=>i+100).join(' ');e.dispatchEvent(new Event('input'))})()");
+                        await Check("!!document.querySelector('.rtu button.primary:enabled')");
+                        await web.ExecuteScriptAsync("document.querySelector('.rtu button.primary').click()");
+                        await Check("document.querySelector('.rtu tbody').innerText.includes('0064')");
+                    }
+                    await Capture(key);
+                }
+            }
             ImportPage(Path.Combine(Root,"examples","environment.json"));
             await Check("document.body.innerText.includes('环境监测')&&document.body.innerText.includes('25.3')");
             ImportPage(Path.Combine(Root,"examples","climate","index.html"));
@@ -121,8 +167,8 @@ sealed partial class Studio
             await Check("!!document.querySelector('.device-frame iframe')");
             await Task.Delay(400);
             if(await web.ExecuteScriptAsync("!!document.querySelector('.device-frame p')")=="true")throw new Exception("设备页面加载失败");
-            foreach(var id in devices.Keys.ToArray())await Remove(id);
-            await Check("document.body.innerText.includes('还没有设备')");
+            foreach(var id in devices.Keys.Where(k=>!k.StartsWith("tool-")).ToArray())await Remove(id);
+            await Check("!!document.querySelector('.recover')&&!document.querySelector('.open-card')");
             await web.ExecuteScriptAsync("document.querySelector('.recover').click()");
             await Check("document.querySelectorAll('.open-card').length===3");
         }else{

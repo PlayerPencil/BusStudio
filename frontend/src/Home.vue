@@ -1,24 +1,43 @@
 <script setup lang="ts">
 import {computed,ref} from 'vue'
 import {ArrowUpRight,Search,Plus,PackageOpen,Trash2,RotateCcw,Boxes,LayoutGrid,Rows3} from 'lucide-vue-next'
+import {Cable,Network,Waypoints,Send,Server} from 'lucide-vue-next'
 import DeviceArt from './DeviceArt.vue'
 import {kinds} from './bridge'
 const props=defineProps<{devices:any[],restore:boolean}>()
 const emit=defineEmits(['select','import','remove','restore','export'])
 const search=ref(''),list=ref(false)
-const shown=computed(()=>props.devices.filter(d=>d.title.toLowerCase().includes(search.value.trim().toLowerCase())))
+const hints:Record<string,any>={
+ 'tool-can':[Waypoints,'CAN / CAN FD','#178a7a'],
+ 'tool-serial':[Cable,'串口收发 · HEX','#397ce6'],
+ 'tool-network':[Network,'TCP / UDP / 组播','#7b60cc'],
+ 'tool-master':[Send,'读写 · 轮询','#ce7829'],
+ 'tool-slave':[Server,'寄存器 · 自动应答','#2888aa']
+}
+const all=computed(()=>props.devices.filter(d=>d.title.toLowerCase().includes(search.value.trim().toLowerCase())))
+const validDevices=computed(()=>props.devices.filter(d=>!hints[d.id]))
+const tools=computed(()=>all.value.filter(d=>hints[d.id]))
+const custom=computed(()=>all.value.filter(d=>d.id.startsWith('custom-')))
+const demos=computed(()=>all.value.filter(d=>!hints[d.id]&&!d.id.startsWith('custom-')))
+const groups=computed(()=>[{title:'我的设备',items:custom.value},{title:'演示系统',items:demos.value}].filter(g=>g.items.length))
 function art(d:any){return d.icon||d.id}
 </script>
 <template>
 <div class="library">
 <div class="library-inner">
- <div class="library-head flex"><div><h1>我的设备</h1><p>选择设备进入监控，或导入新的设备页面。</p></div><span class="spacer"/>
- <button :disabled="!devices.length" @click="emit('export')"><PackageOpen/>导出专版</button><button class="primary" @click="emit('import')"><Plus/>导入设备</button></div>
- <div class="filters flex"><strong>全部设备</strong><span class="total">{{devices.length}}</span><span class="spacer"/>
- <label><Search/><input v-model="search" type="search" placeholder="搜索设备" aria-label="搜索设备"></label>
+ <div class="library-head flex"><div><h1>调试工作台</h1><p>选择通信工具，或打开设备页面。</p></div><span class="spacer"/>
+ <button :disabled="!validDevices.length" @click="emit('export')"><PackageOpen/>导出专版</button><button class="primary" @click="emit('import')"><Plus/>导入设备</button></div>
+ <div class="filters flex"><strong>调试工具</strong><span class="spacer"/>
+ <label><Search/><input v-model="search" type="search" placeholder="搜索工具和设备" aria-label="搜索设备"></label>
  <div class="modes"><button class="flat" :class="{active:!list}" title="卡片视图" @click="list=false"><LayoutGrid/></button><button class="flat" :class="{active:list}" title="列表视图" @click="list=true"><Rows3/></button></div></div>
+ <div class="tool-row">
+ <button v-for="d in tools" :class="d.id" :style="{'--tint':hints[d.id][2]}" @click="emit('select',d.id)">
+ <span class="glyph"><component :is="hints[d.id][0]"/></span>
+ <b>{{d.title}}</b><small>{{d.connected?'● 已连接':hints[d.id][1]}}</small>
+ </button></div>
+ <div v-for="g in groups" class="group-row"><h3>{{g.title}} <span class="total">{{g.items.length}}</span></h3>
  <div class="shelf" :class="{list}">
- <article v-for="d in shown" :key="d.id" :class="art(d)">
+ <article v-for="d in g.items" :key="d.id" :class="art(d)">
  <button class="open-card" @click="emit('select',d.id)">
   <div class="picture"><img v-if="d.image" :src="'data:image/png;base64,'+d.image" alt=""><DeviceArt v-else :kind="art(d)"/></div>
   <div class="card-text"><div class="card-title">{{d.title}}</div>
@@ -29,7 +48,7 @@ function art(d:any){return d.icon||d.id}
  <button class="remove flat" :title="'删除 '+d.title" @click="emit('remove',d)"><Trash2/></button>
  </article>
  </div>
- <div v-if="!shown.length" class="blank"><Boxes/><h3>{{devices.length?'没有匹配的设备':'还没有设备'}}</h3><button v-if="!devices.length" @click="emit('import')">导入首个设备</button><button v-else @click="search=''">清除搜索</button></div>
+ </div><div v-if="!groups.length&&!tools.length" class="blank"><Boxes/><h3>{{validDevices.length?'没有匹配的设备':'还没有设备'}}</h3><button v-if="!validDevices.length" @click="emit('import')">导入首个设备</button><button v-else @click="search=''">清除搜索</button></div>
  <button v-if="restore" class="flat recover" @click="emit('restore')"><RotateCcw/>恢复内置设备</button>
 </div></div>
 </template>
@@ -67,4 +86,15 @@ article:hover .remove,article:focus-within .remove,.list .remove{opacity:1}
 .list{grid-template-columns:1fr;gap:10px}.list .open-card{grid-template-columns:120px 1fr 100px 70px;padding-right:55px}.list .picture{height:86px;grid-column:auto}.list .card-text{grid-column:auto}.list .state,.list .enter{border:none;margin:0}.list .remove{top:calc(50% - 16px)}
 .blank{display:grid;justify-items:center;gap:20px;padding:70px;color:var(--muted)}.blank svg{width:42px;height:42px}.recover{margin-top:22px;color:var(--muted)}
 @media(max-width:1040px){.library-inner{padding:32px 3%}.shelf{gap:12px}.card-text{padding:16px}.meta{font-size:12px}.picture{height:145px}.filters{margin-top:28px}}
+.library-inner{padding-top:clamp(22px,4vh,56px)}.filters{margin:22px 0 12px}
+.tool-row{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:13px}
+.tool-row button{padding:16px;display:grid;text-align:left;justify-content:stretch;gap:5px;border-radius:13px;box-shadow:0 2px 5px #142e4b05}
+.glyph{display:grid;place-items:center;width:36px;height:36px;background:color-mix(in srgb,var(--tint) 10%,var(--panel));border-radius:10px;color:var(--tint);margin-bottom:5px}
+.dark .glyph{color:color-mix(in srgb,var(--tint) 65%,white)}.glyph svg{width:21px;height:21px}
+.tool-row button b{font-size:15px;font-weight:600;letter-spacing:-.2px}
+.tool-row small{font-size:12px}.tool-row button:hover{border-color:var(--tint);background:var(--panel);color:var(--ink)}
+.group-row h3{margin:24px 0 13px;font-size:16px}
+.picture{height:clamp(86px,10vw,128px)}.drawing{height:86%;max-height:96px;width:90%}
+.open-card{border-radius:13px}.card-title{font-size:16px}.card-text{padding:14px 18px}.state,.enter{padding:10px 0}.meta{font-size:12px;margin-top:6px}
+@media(max-width:1060px){.tool-row{gap:8px}.tool-row button{padding:12px 9px}.tool-row button b{font-size:13px}.library-head h1{font-size:24px}}
 </style>

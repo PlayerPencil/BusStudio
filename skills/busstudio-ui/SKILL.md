@@ -33,3 +33,7 @@ foreach ($mode in '--check-profile','--preview-profile') {
 ## 0.4 设备页
 
 请先看 [首页、专属图标与连接预设](references/contract.md) 的 0.4 章节。通过首页导入和导出，按实际支持范围设置 connections 及默认波特率、位率和网络地址，验证接口选择范围和专版行为。
+
+## 0.5 CAN 连接预设
+
+生成 CAN 设备页面请查阅 [自动识别与手动指定](references/contract.md) 的 0.5 章节，适用于 backend、auto、多适配器与离线演示。

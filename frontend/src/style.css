@@ -3,7 +3,7 @@
 *{box-sizing:border-box}
 body,h1,h3{margin:0}
 body{background:var(--bg);color:var(--ink)}
-#app{height:100vh;display:grid;grid-template-rows:44px minmax(0,1fr) 34px;overflow:hidden}
+#app{grid-template-columns:minmax(0,1fr);height:100vh;display:grid;grid-template-rows:44px minmax(0,1fr) 34px;overflow:hidden}
 button,input,textarea,select{font:inherit;color:inherit;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:7px 12px;max-width:100%}
 button{display:inline-flex;gap:8px;align-items:center;justify-content:center;cursor:pointer;white-space:nowrap;line-height:1.3;font-weight:500}
 button:hover:not(:disabled){color:var(--brand);background:var(--soft)}
@@ -80,7 +80,10 @@ header.flex{padding-left:2px}.brand{font-size:19px;letter-spacing:-.6px;padding:
 header .flat{color:var(--muted);width:40px}header .flat svg{width:17px}header .exit{margin-left:2px}
 .mark{width:21px;height:21px;object-fit:contain}.tabs .mark{width:16px;height:16px}
 .tabs,.open-tab{display:flex;align-items:center;gap:4px}
-.tabs{height:100%;overflow-x:auto;scrollbar-width:thin;max-width:67%;flex-shrink:1}.tabs .flat{height:32px;border-radius:8px;width:auto;font-size:13px;min-width:32px}
+.scan-info,.tool-connect{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:26vw}.scan-info{flex-shrink:2}
+.tabs .open-tab,.tabs .flat,header>.flat,.brand{flex-shrink:0}
+.tabs .home-tab{position:sticky;left:0;background:var(--panel);z-index:1;box-shadow:3px 0 4px #162e4808}
+.tabs{min-width:0;height:100%;overflow-x:auto;scrollbar-width:thin;max-width:67%;flex-shrink:1}.tabs .flat{height:32px;border-radius:8px;width:auto;font-size:13px;min-width:32px}
 .tabs .active{border-radius:8px;background:var(--soft);color:var(--brand)}.tabs .active button{color:var(--brand)}
 .tabs .open-tab{gap:0}.open-tab button:first-child{padding-right:2px}.open-tab span{max-width:145px;text-overflow:ellipsis;overflow:hidden}.tabs .tab-x{padding:3px}.tab-x svg{max-width:13px}
 .drag{min-width:26px}

@@ -36,16 +36,17 @@ internal sealed class SlcanPort : ICanPort
         throw new IOException("SLCAN 设备拒绝命令");
     }
 
-    public void Send(CanPacket p)=>port.Write((p.Extended?$"T{p.Id:X8}":$"t{p.Id:X3}")+
-        p.Data.Length+Convert.ToHexString(p.Data)+"\r");
+    public void Send(CanPacket p)=>port.Write((p.Extended?(p.Remote?"R":"T"):(p.Remote?"r":"t"))+(p.Extended?$"{p.Id:X8}":$"{p.Id:X3}")+
+        p.Dlc+Convert.ToHexString(p.Data)+"\r");
 
     internal static CanPacket? Parse(string s)
     {
-        if(s.Length<5 || s[0] is not ('t' or 'T'))return null;
-        int digits=s[0]=='T'?8:3;
+        if(s.Length<5 || s[0] is not ('t' or 'T' or 'r' or 'R'))return null;
+        int digits=char.IsUpper(s[0])?8:3;
         if(s.Length<2+digits || !uint.TryParse(s.AsSpan(1,digits),System.Globalization.NumberStyles.HexNumber,null,out uint id)
             || id>(digits==3?0x7ff:0x1fffffff))return null;
         int n=s[digits+1]-'0';
+        if(n is >=0 and <=8 && s[0] is 'r' or 'R')return new(id,[],digits==8,Remote:true,RemoteLength:(byte)n);
         if(n is <0 or >8 || s.Length<2+digits+2*n)return null;
         try{return new(id,Convert.FromHexString(s.AsSpan(2+digits,n*2)),digits==8);}
         catch(FormatException){return null;}
@@ -168,8 +169,8 @@ internal sealed class GsPort : ICanPort
     {
         var bytes=new byte[20];
         BitConverter.TryWriteBytes(bytes,seq++%10);
-        BitConverter.TryWriteBytes(bytes.AsSpan(4),p.Id|(p.Extended?0x80000000u:0u));
-        bytes[8]=(byte)p.Data.Length;
+        BitConverter.TryWriteBytes(bytes.AsSpan(4),p.Id|(p.Extended?0x80000000u:0u)|(p.Remote?0x40000000u:0u));
+        bytes[8]=p.Dlc;
         bytes[9]=(byte)channel;
         p.Data.CopyTo(bytes,12);
         Check(bulk(dev,2,bytes,20,out int n,250));
@@ -184,8 +185,9 @@ internal sealed class GsPort : ICanPort
         if(n<20 || input[9]!=channel || BitConverter.ToUInt32(input)!=uint.MaxValue)return null;
         if((input[10]&1)!=0)throw new IOException("gs_usb 接收溢出");
         uint id=BitConverter.ToUInt32(input,4);
-        if((id&0x60000000)!=0||input[8]>8||(input[10]&2)!=0)return null;
-        return new(id&0x1fffffff,input[12..(12+input[8])],id>0x7ff);
+        if((id&0x20000000)!=0||input[8]>8||(input[10]&2)!=0)return null;
+        bool rtr=(id&0x40000000)!=0;
+        return new(id&0x1fffffff,rtr?[]:input[12..(12+input[8])],(id&0x80000000)!=0,Remote:rtr,RemoteLength:input[8]);
     }
 
     public void Dispose()

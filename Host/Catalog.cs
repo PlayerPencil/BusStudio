@@ -35,13 +35,18 @@ sealed partial class Studio
             foreach(var x in match.EnumerateObject())result[x.Name]=x.Value;
         }
         foreach(var x in cfg.EnumerateObject())result[x.Name]=x.Value;
+        if(kind=="can"&&result["backend"].ToString()=="virtual")result["backend"]=Wire.Element("auto");
+        if(p.Id.StartsWith("tool-")&&p.Connections!=null){
+            var preset=p.Connections.First(c=>c.Str("kind")==kind);
+            result["protocol"]=Wire.Element(preset.Str("protocol","raw"));
+        }
         var value=Wire.Element(result);
         Profile.ValidateConnection(value);
         return value;
     }
     async Task Remove(string id)
     {
-        if(!devices.TryGetValue(id,out var s)||s.Opening||s.Recording!=null||s.Replaying)
+        if(id.StartsWith("tool-")||!devices.TryGetValue(id,out var s)||s.Opening||s.Recording!=null||s.Replaying)
             throw new IOException("请先停止记录、回放或连接操作");
         if(id.StartsWith("custom-")){
             var path=Path.Combine(folder,id+".json");

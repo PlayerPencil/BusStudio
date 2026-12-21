@@ -58,8 +58,8 @@ internal sealed class ZcanPort : ICanPort
     public void Send(CanPacket p)
     {
         var frame=new byte[p.Fd?76:20];
-        BitConverter.TryWriteBytes(frame,p.Id|(p.Extended?0x80000000u:0));
-        frame[4]=(byte)p.Data.Length;
+        BitConverter.TryWriteBytes(frame,p.Id|(p.Extended?0x80000000u:0)|(p.Remote?0x40000000u:0));
+        frame[4]=p.Dlc;
         frame[5]=(byte)(p.Brs?1:0);
         p.Data.CopyTo(frame,8);
         Check((p.Fd?writeFd:write)(channel,frame,1),"发送");
@@ -74,9 +74,10 @@ internal sealed class ZcanPort : ICanPort
         {
             var frame=buffer.AsSpan(i*stride,stride);
             uint id=BitConverter.ToUInt32(frame);
-            if((id&0x60000000)!=0 || frame[4]>(fd?64:8))continue;
-            queue.Enqueue(new(id&0x1fffffff,frame.Slice(8,frame[4]).ToArray(),(id&0x80000000)!=0,
-                fd,fd&&(frame[5]&1)!=0,fd&&(frame[5]&2)!=0));
+            bool rtr=(id&0x40000000)!=0;
+            if((id&0x20000000)!=0 || (rtr&&fd) || frame[4]>(fd?64:8))continue;
+            queue.Enqueue(new(id&0x1fffffff,rtr?[]:frame.Slice(8,frame[4]).ToArray(),(id&0x80000000)!=0,
+                fd,fd&&(frame[5]&1)!=0,fd&&(frame[5]&2)!=0,rtr,frame[4]));
         }
     }
 

@@ -1,6 +1,6 @@
 {
   "version": 2, "icon":"battery",
-  "connections":[{"kind":"demo"},{"kind":"can","backend":"virtual","channel":0,"bitrate":500000},{"kind":"serial","baud":115200},{"kind":"tcp","host":"127.0.0.1","port":9000},{"kind":"udp","host":"127.0.0.1","port":9001,"localPort":9002}], "title": "电池管理系统",
+  "connections":[{"kind":"demo"},{"kind":"can","backend":"auto","channel":0,"bitrate":500000},{"kind":"serial","baud":115200},{"kind":"tcp","host":"127.0.0.1","port":9000},{"kind":"udp","host":"127.0.0.1","port":9001,"localPort":9002}], "title": "电池管理系统",
   "signals": [
     {"name":"母线电压","offset":0,"type":"u16le","scale":0.01,"unit":"V"},
     {"name":"充放电电流","offset":2,"type":"i16le","scale":0.1,"unit":"A"},

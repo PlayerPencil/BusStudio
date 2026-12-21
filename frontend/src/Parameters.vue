@@ -43,7 +43,7 @@ function submit(){
 <label v-if="mb.function<5">读取数量<input type="number" required min="1" :max="mb.function<3?2000:125" v-model.number="mb.count"></label>
 <label v-else>十进制写入值（空格分隔）<input required v-model.trim="val"></label>
 </template>
-<div class="wide flex"><button class="primary" :disabled="!connected||config.kind==='demo'">发送请求</button>{{warn||(!connected||config.kind==='demo'?'请先连接实际设备或虚拟总线':'')}}</div>
+<div class="wide flex"><button class="primary" :disabled="!connected||config.kind==='demo'">发送请求</button>{{warn||(!connected||config.kind==='demo'?'请先连接实际设备':'')}}</div>
 </form>
 <p>最近响应　<code>{{reply||'—'}}</code></p>
 <p v-if="isCan&&!runtime" class="muted">CANopen 响应请在报文监控中查看。</p><table v-if="isCan"><tbody><tr v-for="(v,k) in entries"><td>{{k}}</td><td>{{v}}</td></tr></tbody></table>

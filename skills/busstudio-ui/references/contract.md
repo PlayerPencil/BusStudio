@@ -41,3 +41,7 @@ connections 是允许的接口及默认参数数组。仅列出用户确认支�
 ~~~
 
 protocol 缺省为 raw，串口 RTU 写 rtu，Modbus TCP 客户端写 tcp。CAN 后端支持 virtual、pcan、zlg、zcan、gcan、slcan、gs_usb。串口 baud 与 CAN bitrate 不通用。用户要离线演示时把 {"kind":"demo"} 放在首位。针对只允许实际连接的页面，预览应显示等待连接，不要填入伪造读数。
+
+## 0.5 CAN 自动识别
+
+生成设备连接预设时，优先使用 {"kind":"can","backend":"auto","channel":0,"bitrate":500000,"protocol":"raw"}，示例位率需按设备手册调整。唯一可用目标可自动选中，多个目标需手动指定。自动识别不会检测位率。固定硬件可指定 pcan、zlg、zcan、gcan、slcan 或 gs_usb。上文 0.4 的 virtual 仅供宿主内部测试，生成页面时请勿使用。离线演示请单列 demo 接口。无设备时显示等待连接，避免把演示值当作总线数据。

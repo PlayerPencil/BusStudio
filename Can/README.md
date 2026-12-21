@@ -18,9 +18,19 @@
 {"kind":"can","backend":"zcan","channel":0,"deviceIndex":0,"deviceType":41,"bitrate":500000,"fd":true,"brs":true,"dataBitrate":2000000}
 ~~~
 
-发送 ID 小于等于 0x7FF 为标准帧，更高为扩展帧。fd 由虚拟和 zcan 后端支持，打开后所有发送帧使用 FD，建议 CANopen 使用经典帧。数据长度 0–8，FD 另允许 12、16、20、24、32、48、64。当前接口不含远程帧、硬件时间戳、硬件过滤或自动总线恢复。
+默认按 ID 选择帧格式。CanLink.SendAsync 的 extended=true 可强制发送小 ID 扩展帧，false 限制标准帧。经典 CAN 远程请求传 remote=true、空数据及 dlc=0..8，接收回调的第三参数会包含 RTR DLC=n。远程请求不应作为数据帧解码。fd 由虚拟和 zcan 后端支持，打开后所有发送帧使用 FD，建议 CANopen 使用经典帧。数据长度 0–8，FD 另允许 12、16、20、24、32、48、64。当前接口不含硬件时间戳、硬件过滤或自动总线恢复。
 
 CanOpen 支持默认 COB-ID 的 NMT、1–4 字节加速 SDO、心跳、EMCY、PDO 帧识别。未覆盖分段、块传输、动态 PDO 映射、总线主站调度。ParseEds 提取对象名称，键格式为 1800:01。ParseDbc 支持 Intel、Motorola、有符号整数、线性缩放和简单多路复用，浮点与扩展复用会拒绝。标准与扩展帧数值相同的 ID 不能共用映射。
+
+## 自动识别
+
+设 backend 为 auto（未指定时的默认值）可在连接时重新扫描。CanDiscovery.Scan() 仅检查 Windows 当前的 PnP 节点和 PCAN-Basic 的通道状态，不打开总线、不向串口发探测指令、不根据软件安装状态猜设备。只有一个可用目标时自动选用，多个可用目标需手动选择。没有检测到时不会回退到模拟接口。virtual 专供内部测试。
+
+- PCAN-Basic 读取 CAN_GetValue 的 PCAN_CHANNEL_CONDITION 识别空闲 USB 通道。被占用通道仅提示，不自动选中。
+- 其余接口基于当前 USB 名称、厂商、型号和 PnP 状态。识别明确的 USBCAN-I/II、USBCANFD-200U、标准 1D50:606F 设备和带 SLCAN/LAWICEL CANUSB 标识的 COM 口。缺少 DLL、型号不确定或同类多设备无法可靠匹配 SDK 索引时不自动选用。Windows PnP 与厂商 SDK 索引不保证一致。只呈现通用 USB 串口名称的 SLCAN 设备需要手选。
+- 自动识别不探测总线位率、布线或终端电阻。厂商 SDK 兼容性、通道实际可用性以连接结果为准。ZLG/GCAN 双通道默认通道 0，可手选通道 1。
+
+参考 [Windows SetupAPI](https://learn.microsoft.com/windows/win32/api/setupapi/nf-setupapi-setupdigetclassdevsw) 和 [PCAN 参数文档](https://www.peak-system.com/produktcd/Develop/PC%20interfaces/Windows/PCAN-Basic%20API/PCAN-Parameter_Documentation.pdf)。
 
 ## 复测
 

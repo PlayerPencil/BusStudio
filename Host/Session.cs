@@ -26,7 +26,7 @@ sealed class Recorder
     public async Task End(){queue.Writer.TryComplete();await writer;}
 }
 
-sealed class Session(Profile profile,JsonElement config) : IAsyncDisposable
+sealed partial class Session(Profile profile,JsonElement config) : IAsyncDisposable
 {
     public Profile Profile=profile;
     public DevicePage? Page;
@@ -84,7 +84,7 @@ sealed class Session(Profile profile,JsonElement config) : IAsyncDisposable
     {
         var time=Stamp();
         Log(new(time,"RX",peer,Hex(b)));
-        if(Config.Str("protocol") is "tcp" or "rtu")return;
+        if(Profile.Signals.Length==0||Config.Str("protocol") is "tcp" or "rtu")return;
         if(Profile.FrameLength==0||Kind is "udp" or "multicast"){Publish(b,time);return;}
         lock(partials){
             if(!partials.TryGetValue(peer,out var buffer)){
@@ -102,6 +102,7 @@ sealed class Session(Profile profile,JsonElement config) : IAsyncDisposable
     void ReceiveCan(uint id,byte[] b,string flags)
     {
         string time=Stamp();
+        if(flags.Contains(" RTR ")){Log(new(time,"RX",$"0x{id:X} {flags}",""));return;}
         var info=Config.Str("protocol")=="canopen"?" "+CanOpen.Describe(id,b):"";
         if(id is >=0x581 and <=0x5ff)Interlocked.Exchange(ref CanReply,$"0x{id:X} {Hex(b)} {info}");
         Log(new(time,"RX",$"0x{id:X} {flags}"+info.Replace(',',' '),Hex(b)));
@@ -109,7 +110,7 @@ sealed class Session(Profile profile,JsonElement config) : IAsyncDisposable
             var values=db.Decode(id,b);
             if(values.Count>0)Interlocked.Exchange(ref Mapped,values);
         }
-        if(Profile.CanId==null||Profile.CanId==id)Publish(b,time);
+        if(Profile.Signals.Length>0&&(Profile.CanId==null||Profile.CanId==id))Publish(b,time);
     }
     public async Task Open(JsonElement options)
     {
@@ -127,7 +128,7 @@ sealed class Session(Profile profile,JsonElement config) : IAsyncDisposable
                 Can=new();
                 await Can.StartAsync(Config,ReceiveCan,Status,ct);
             }else if(Kind!="demo"){
-                Link=new();
+                Link=new(){Slave=Slave};
                 Link.ModbusSent+=bytes=>Log(new(Stamp(),"TX",Kind,Hex(bytes)));
                 await Link.StartAsync(Config,Receive,Status,ct);
             }
@@ -194,6 +195,7 @@ sealed class Session(Profile profile,JsonElement config) : IAsyncDisposable
     public async Task Stop()
     {
         Connected=false;
+        CancelSequence();
         var old=Life;old.Cancel();
         var l=Link;var c=Can;Link=null;Can=null;
         if(l!=null)await l.DisposeAsync();

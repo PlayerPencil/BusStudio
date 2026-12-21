@@ -59,8 +59,8 @@ internal sealed class PeakPort : ICanPort
     {
         var b=new byte[16];
         BitConverter.TryWriteBytes(b,frame.Id);
-        b[4]=(byte)(frame.Extended?2:0);
-        b[5]=(byte)frame.Data.Length;
+        b[4]=(byte)((frame.Extended?2:0)|(frame.Remote?1:0));
+        b[5]=frame.Dlc;
         frame.Data.CopyTo(b,6);
         Check(write(bus,b));
     }
@@ -70,8 +70,9 @@ internal sealed class PeakPort : ICanPort
         uint rc=read(bus,buffer,0);
         if(rc==0x20)return null;
         Check(rc);
-        if((buffer[4]&0xFD)!=0||buffer[5]>8)return null;
-        return new(BitConverter.ToUInt32(buffer),buffer[6..(6+buffer[5])],buffer[4]==2);
+        if((buffer[4]&0xFC)!=0||buffer[5]>8)return null;
+        bool rtr=(buffer[4]&1)!=0;
+        return new(BitConverter.ToUInt32(buffer),rtr?[]:buffer[6..(6+buffer[5])],(buffer[4]&2)!=0,Remote:rtr,RemoteLength:buffer[5]);
     }
 
     public void Dispose(){try{close(bus);}finally{NativeLibrary.Free(dll);}}
@@ -128,8 +129,9 @@ internal sealed class VciPort : ICanPort
     {
         byte[] frame=new byte[24];
         BitConverter.TryWriteBytes(frame,packet.Id);
+        frame[10]=(byte)(packet.Remote?1:0);
         frame[11]=(byte)(packet.Extended?1:0);
-        frame[12]=(byte)packet.Data.Length;
+        frame[12]=packet.Dlc;
         packet.Data.CopyTo(frame,13);
         Check(write(type,device,channel,frame,1),"发送");
     }
@@ -147,12 +149,11 @@ internal sealed class VciPort : ICanPort
         {
             int offset=position++*24;
             var frame=frames.AsSpan(offset,24);
-            if(frame[10]!=0||frame[12]>8)continue;
-            return new(BitConverter.ToUInt32(frame),frame.Slice(13,frame[12]).ToArray(),frame[11]!=0);
+            if(frame[12]>8)continue;
+            return new(BitConverter.ToUInt32(frame),frame[10]!=0?[]:frame.Slice(13,frame[12]).ToArray(),frame[11]!=0,Remote:frame[10]!=0,RemoteLength:frame[12]);
         }
         return null;
     }
 
     public void Dispose(){try{close(type,device);}finally{NativeLibrary.Free(dll);}}
 }
-

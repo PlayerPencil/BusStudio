@@ -110,4 +110,72 @@ foreach (bool multicast in new[] {false,true})
     }
     Check((await rx.Task.WaitAsync(ct))[0]==42,multicast?"IPv4 multicast":"UDP loopback");
 }
+{
+    var s=new RtuSlave();
+    static byte[] R(string pdu)
+    {
+        byte[] b=[..Convert.FromHexString(pdu),0,0];
+        WriteUInt16LittleEndian(b.AsSpan(b.Length-2),Link.Crc(b.AsSpan(0,b.Length-2)));
+        return b;
+    }
+    void Expect(string pdu,string expected)
+    {
+        var frames=s.Feed(R(pdu));
+        Check(frames.Length==1&&frames[0].SequenceEqual(R(expected)),"slave "+pdu+" => "+expected);
+    }
+    s.Write(3,0,[10,260]);
+    Check(s.Feed([1,3]).Length==0&&s.HasPending,"partial frame");
+    Check(Convert.ToHexString(s.Feed(R("010300000002")[2..]).Single())=="010304000A0104DA62","slave known answer");
+    Expect("01050005FF00","01050005FF00");
+    Expect("010100000009","0101022000");
+    Expect("010F0000000A028503","010F0000000A");
+    Expect("01010000000A","0101028503");
+    s.Write(2,65535,[1]);
+    Expect("0102FFFF0001","01020101");
+    s.Write(4,255,[4096,43981]);
+    Expect("010400FF0002","0104041000ABCD");
+    Expect("0106FFFFABCD","0106FFFFABCD");
+    Expect("0103FFFF0001","010302ABCD");
+    Expect("0110000700020411112222","011000070002");
+    Expect("010300070002","01030411112222");
+    Expect("01030000007E","018303");
+    Expect("0103FFFF0002","018302");
+    Expect("010500020001","018503");
+    Expect("011000070002021234","019003");
+    Expect("01410001","01C101");
+    Check(s.Read(3,7,2).SequenceEqual(new ushort[]{0x1111,0x2222}),"invalid write atomic");
+    Check(s.Feed(R("000600074321")).Length==0&&s.Read(3,7,1)[0]==0x4321,"broadcast write");
+    Check(s.Feed(R("000300070001")).Length==0&&s.Broadcasts==2,"broadcast read ignored");
+    var corrupt=R("010600070000");corrupt[^1]^=1;
+    Check(s.Feed([..corrupt,..R("020600070000"),..R("010300070001"),..R("010100000001")]).Length==2
+       &&s.CrcErrors==1&&s.Read(3,7,1)[0]==0x4321,"bad CRC, foreign id and concatenated frames");
+    s.Feed([1,3,0]);s.EndFrame();
+    Check(!s.HasPending&&s.CrcErrors==2,"idle discards partial");
+    s.Unit=247;
+    Expect("F70300070001","F703024321");
+    Check(s.Feed(R("010300070001")).Length==0,"old address ignored");
+    foreach(var pair in new[]{(func:(byte)15,count:(ushort)1968),(func:(byte)16,count:(ushort)123)})
+    {
+        var values=Enumerable.Repeat((ushort)1,pair.count).ToArray();
+        var query=Link.BuildRequest(247,pair.func,0,pair.count,values,false,0);
+        var answer=query.SelectMany(b=>s.Feed([b])).Single();
+        Check(answer.Length==8&&Link.Crc(answer)==0&&s.Read(pair.func==15?1:3,0,pair.count).SequenceEqual(values),"maximum write "+pair.func);
+    }
+}
+{
+    var port=FreeTcp();
+    await using var listener=new Link();
+    await listener.StartAsync(Config(new {kind="server",localIp="127.0.0.1",port}),Drop,Log,ct);
+    using var first=new TcpClient();
+    using var second=new TcpClient();
+    await first.ConnectAsync(IPAddress.Loopback,port,ct);
+    await second.ConnectAsync(IPAddress.Loopback,port,ct);
+    while(listener.Peers.Length!=2)await Task.Delay(10,ct);
+    await listener.SendAsync([10],ct,listener.Peers.Single(p=>p.EndsWith(":"+((IPEndPoint)second.Client.LocalEndPoint!).Port)));
+    await listener.SendAsync([20],ct);
+    byte[] one=new byte[1],two=new byte[2];
+    await first.GetStream().ReadExactlyAsync(one,ct);
+    await second.GetStream().ReadExactlyAsync(two,ct);
+    Check(one[0]==20&&two[0]==10&&two[1]==20,"TCP selected peer + broadcast");
+}
 Console.WriteLine("ALL PASSED");

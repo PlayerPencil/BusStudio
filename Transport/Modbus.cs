@@ -76,7 +76,7 @@ public sealed partial class Link
         receive(bytes,peer);
     }
 
-    private static ushort Crc(ReadOnlySpan<byte> data)
+    internal static ushort Crc(ReadOnlySpan<byte> data)
     {
         ushort crc = 0xffff;
         foreach (byte b in data)
