@@ -1,0 +1,113 @@
+using System.Net;
+using System.Net.Sockets;
+using System.Text.Json;
+using static System.Buffers.Binary.BinaryPrimitives;
+
+using var limit = new CancellationTokenSource(20000);
+var ct = limit.Token;
+static void Check(bool condition, string name)
+{
+    if (!condition) throw new Exception("FAIL " + name);
+    Console.WriteLine("PASS " + name);
+}
+static int FreeTcp()
+{
+    using var socket = new TcpListener(IPAddress.Loopback,0);
+    socket.Start();
+    return ((IPEndPoint)socket.LocalEndpoint).Port;
+}
+static JsonElement Config(object config) => JsonSerializer.SerializeToElement(config);
+void Log(string s) => Console.WriteLine(s);
+void Drop(byte[] _,string __) {}
+Check(Convert.ToHexString(Link.BuildRequest(1,3,0,10,[],false,1))=="01030000000AC5CD","RTU standard request");
+var rtu = new Link.Pending([1,3,0,0,0,2],2,false,0);
+rtu.Feed([0xAA,1,3]);
+rtu.Feed(Convert.FromHexString("04000A0104DA62"));
+Check(Convert.ToHexString(await rtu.Reply.Task.WaitAsync(ct))=="000A0104","RTU fragmented FC03");
+try
+{
+    var bad = new Link.Pending([1,3,0,0,0,2],2,false,0);
+    bad.Feed(Convert.FromHexString("010304000A01040000"));
+    throw new Exception("bad CRC accepted");
+}
+catch (IOException) { Console.WriteLine("PASS corrupt RTU response"); }
+Check(Convert.ToHexString(Link.BuildRequest(1,15,0,10,[1,0,1,0,0,0,0,1,1,1],true,4))=="000400000009010F0000000A028503","FC15 packed coils");
+Check(Convert.ToHexString(Link.BuildRequest(1,16,10,2,[123,456],true,2))=="00020000000B0110000A000204007B01C8","FC16 registers");
+try { Link.BuildRequest(1,16,65535,2,[1,2],false,0); throw new Exception("Address overflow"); }
+catch (ArgumentException) { Console.WriteLine("PASS address overflow"); }
+
+{
+    int port = FreeTcp();
+    await using var server = new Link();
+    await using var client = new Link();
+    var inbound = new TaskCompletionSource<byte[]>();
+    var outbound = new TaskCompletionSource<byte[]>();
+    await server.StartAsync(Config(new {kind="server",port,localIp="127.0.0.1"}),(b,_)=>inbound.TrySetResult(b),Log,ct);
+    await client.StartAsync(Config(new {kind="tcp",port}),(b,_)=>outbound.TrySetResult(b),Log,ct);
+    await client.SendAsync([12],ct);
+    Check((await inbound.Task.WaitAsync(ct))[0]==12,"TCP uplink");
+    await server.SendAsync([18],ct);
+    Check((await outbound.Task.WaitAsync(ct))[0]==18,"TCP downlink");
+}
+{
+    using var listener = new TcpListener(IPAddress.Loopback,0);
+    listener.Start();
+    int port = ((IPEndPoint)listener.LocalEndpoint).Port;
+    await using var link = new Link();
+    await link.StartAsync(Config(new {kind="tcp",protocol="tcp",port,timeoutMs=500}),Drop,Log,ct);
+    using var peer = await listener.AcceptTcpClientAsync(ct);
+    using var stream = peer.GetStream();
+    async Task<byte[]> GetRequest()
+    {
+        byte[] b = new byte[6];
+        await stream.ReadExactlyAsync(b,ct);
+        byte[] payload = new byte[ReadUInt16BigEndian(b.AsSpan(4))];
+        await stream.ReadExactlyAsync(payload,ct);
+        return [..b,..payload];
+    }
+    var read = link.ModbusAsync(1,3,0,2,[],ct);
+    var request = await GetRequest();
+    byte[] frame = [request[0],request[1],0,0,0,7,1,3,4,0,12,0,34];
+    byte[] old = frame.ToArray();
+    old[1]--;
+    await stream.WriteAsync(old,ct);
+    await stream.WriteAsync(frame.AsMemory(0,3),ct);
+    await Task.Delay(15,ct);
+    await stream.WriteAsync(frame.AsMemory(3),ct);
+    Check(Convert.ToHexString(await read)=="000C0022","stale transaction and fragmented FC03");
+    var write = link.ModbusAsync(1,6,12,1,[600],ct);
+    request = await GetRequest();
+    await stream.WriteAsync(request,ct);
+    Check(Convert.ToHexString(await write)=="000C0258","FC06 echo");
+    var error = link.ModbusAsync(1,4,0,1,[],ct);
+    request = await GetRequest();
+    await stream.WriteAsync(new byte[]{request[0],request[1],0,0,0,3,1,0x84,2},ct);
+    try { await error; throw new Exception("bad exception"); }
+    catch(IOException ex) { Check(ex.Message.EndsWith("0x02"),"exception frame"); }
+    var stalled = link.ModbusAsync(1,4,0,1,[],ct);
+    var next = link.ModbusAsync(1,1,0,3,[],ct);
+    await GetRequest();
+    try { await stalled; throw new Exception("timeout expected"); }
+    catch(TimeoutException) { Console.WriteLine("PASS timeout"); }
+    request = await GetRequest();
+    await stream.WriteAsync(new byte[]{request[0],request[1],0,0,0,4,1,1,1,5},ct);
+    Check((await next)[0]==5,"transaction queue and FC01 recovery");
+}
+foreach (bool multicast in new[] {false,true})
+{
+    using var peer = new UdpClient(new IPEndPoint(IPAddress.Loopback,0));
+    int port = ((IPEndPoint)peer.Client.LocalEndPoint!).Port;
+    await using var link = new Link();
+    var rx = new TaskCompletionSource<byte[]>();
+    if (multicast) peer.Dispose();
+    var options = Config(new {kind=multicast?"multicast":"udp",host=multicast?"239.254.63.5":"127.0.0.1",localIp="127.0.0.1",port});
+    await link.StartAsync(options,(b,_)=>rx.TrySetResult(b),Log,ct);
+    await link.SendAsync([42],ct);
+    if (!multicast)
+    {
+        var packet = await peer.ReceiveAsync(ct);
+        await peer.SendAsync(packet.Buffer,packet.RemoteEndPoint,ct);
+    }
+    Check((await rx.Task.WaitAsync(ct))[0]==42,multicast?"IPv4 multicast":"UDP loopback");
+}
+Console.WriteLine("ALL PASSED");

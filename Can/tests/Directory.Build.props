@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <BaseIntermediateOutputPath>$(LocalAppData)\BusStudio\CanTests\obj\</BaseIntermediateOutputPath>
+    <BaseOutputPath>$(LocalAppData)\BusStudio\CanTests\bin\</BaseOutputPath>
+  </PropertyGroup>
+</Project>

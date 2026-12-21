@@ -1,0 +1,39 @@
+using System.Text.Json;
+void Check(bool test){if(!test)throw new Exception("test failed");}
+var db=CanDatabase.ParseDbc("""
+BO_ 330 B: 8 X
+ SG_ mode M : 0|8@1+ (1,0) [0|255] "" Y
+ SG_ T m1 : 8|16@1- (0.1,1) [-50|150] "C" Y
+ SG_ Volt m1 : 31|16@0+ (0.01,0) [0|100] "V" Y
+ SG_ D m2 : 31|16@0+ (1,0) [0|100] "" Y
+""");
+var decoded=db.Decode(330,[1,0x9c,0xff,0x13,0x00]);
+Check(decoded["T"]==-9&&decoded["Volt"]==48.64&&!decoded.ContainsKey("D"));
+Check(CanDatabase.ParseEds("[1000]\nParameterName=type\n[1800sub1]\nParameterName=ID")["1800:01"]=="ID");
+Check(CanOpen.Read(5,0x1234,2).id==0x605);
+Check(Convert.ToHexString(CanOpen.Write(1,0x1234,2,0x5678,2).data)=="2B34120278560000");
+Check(CanOpen.Describe(0x581,[0x80,0,0,1,0,0,2,6]).Contains("06020000"));
+Check(CanOpen.Describe(0x183,[1]).Contains("TPDO1"));
+Check(CanOpen.Describe(0x703,[5]).Contains("运行"));
+Check(SlcanPort.Parse("t12321122")!.Value.Data[1]==0x22);
+Check(SlcanPort.Parse("T0FFFFFFF100")!.Value.Extended);
+Check(SlcanPort.Parse("tZZZ0")==null);
+var words=new int[]{0,48000000,1,16,1,8,4,1,1024,1};
+var bytes=GsPort.Timing(words.SelectMany(BitConverter.GetBytes).ToArray(),500000);
+int T(int offset)=>BitConverter.ToInt32(bytes,offset*4);
+Check((1+T(0)+T(1)+T(2))*T(4)==96);
+await using var a=new CanLink();
+await using var b=new CanLink();
+await using var c=new CanLink();
+int n=0,total=1000;
+var cfg=JsonSerializer.SerializeToElement(new {backend="virtual"});
+var done=new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+await a.StartAsync(cfg,(_,_,_)=>{},Console.WriteLine,default);
+await b.StartAsync(cfg,(id,d,s)=>{Check(id==n+0x800&&s=="CAN EXT"&&BitConverter.ToInt32(d)==n);if(++n==total)done.TrySetResult(true);},Console.WriteLine,default);
+await c.StartAsync(JsonSerializer.SerializeToElement(new{channel=1}),(_,_,_)=>throw new Exception("channel isolation"),Console.WriteLine,default);
+for(int i=0;i<total;i++)await a.SendAsync((uint)i+0x800,BitConverter.GetBytes(i),default);
+await done.Task.WaitAsync(TimeSpan.FromSeconds(5));
+try{await a.SendAsync(1,new byte[9],default);Check(false);}catch(ArgumentException){}
+Console.WriteLine($"PASS {n} frames, CANopen, DBC, EDS, SLCAN, gs_usb timing");
+
+
