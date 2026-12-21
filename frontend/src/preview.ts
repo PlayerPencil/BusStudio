@@ -1,6 +1,6 @@
 export function preview(receive:(m:any)=>void){
  const profile={id:'battery',title:'电池管理系统',columns:4,signals:['总电压','总电流','最高温度','剩余电量'].map((name,i)=>({name,unit:['V','A','℃','%'][i],scale:1,offset:i*2,type:'u16le'}))}
- receive({type:'init',profile,profiles:[profile],runtime:false,connected:true,version:'浏览器预览'})
+ receive({type:'init',profile,profiles:[{...profile,kind:"demo",count:4,connected:true}],home:true,runtime:false,connected:true,version:'浏览器预览'})
  let n=0
  setInterval(()=>{
    n++

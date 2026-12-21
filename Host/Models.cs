@@ -48,7 +48,7 @@ record Signal(string Name,int Offset,string Type,double Scale,string Unit,string
     }
 }
 record Poll(byte Unit,byte Function,ushort Address,ushort Count,int IntervalMs=500);
-record Profile(int Version,string Title,Signal[] Signals,string Id="",int FrameLength=0,uint? CanId=null,Poll? Poll=null,string? DemoHex=null,string[]? DemoFrames=null)
+record Profile(int Version,string Title,Signal[] Signals,string Id="",int FrameLength=0,uint? CanId=null,Poll? Poll=null,string? DemoHex=null,string[]? DemoFrames=null,JsonElement[]? Connections=null,string? Icon=null)
 {
     public static Profile Load(string file)
     {
@@ -72,10 +72,27 @@ record Profile(int Version,string Title,Signal[] Signals,string Id="",int FrameL
         if(p.DemoHex!=null&&(p.DemoHex.Length>131070||Convert.FromHexString(p.DemoHex).Length==0))throw new InvalidDataException("示例帧不正确");
         if(p.Poll is {} q&&(q.Function is not (3 or 4)||q.Count is <1 or >125||q.IntervalMs is <100 or >60000||q.Address+q.Count>65536))
             throw new InvalidDataException("轮询仅支持 03/04，间隔 100–60000 ms");
+        if(p.Connections is {} presets){
+            if(presets.Length==0||presets.Select(c=>c.Str("kind")).Distinct().Count()!=presets.Length)
+                throw new InvalidDataException("连接列表不能为空，每种接口只能配置一次");
+            foreach(var c in presets)ValidateConnection(c);
+        }
         var id=p.Id==""?fallback:p.Id;
         if(!Regex.IsMatch(id,@"^[\w-]{1,80}$"))id=Guid.NewGuid().ToString("N");
         return p with {Id=id};
     }
+    public static void ValidateConnection(JsonElement c)
+    {
+        var kind=c.Str("kind");
+        var protocol=c.Str("protocol","raw");
+        if(kind is not ("demo" or "serial" or "tcp" or "server" or "udp" or "multicast" or "can")||
+            protocol!="raw"&&(kind,protocol) is not (("serial","rtu") or ("tcp","tcp") or ("can","canopen")))
+            throw new InvalidDataException("不支持的接口或协议组合");
+        if(c.Num("port",502) is <1 or >65535||c.Num("localPort",0) is <0 or >65535||c.Num("baud",115200)<1||
+           c.Num("bitrate",500000)<1||c.Num("channel",0)<0||c.Num("ttl",1) is <0 or >255)
+            throw new InvalidDataException("连接参数超出范围");
+    }
+    public bool Allows(string kind)=>Connections==null||Connections.Any(c=>c.Str("kind")==kind);
     public double?[] Decode(byte[] frame)=>Signals.Select(s=>s.Decode(frame)).ToArray();
 }
 record Frame(string Time,string Dir,string Id,string Hex);

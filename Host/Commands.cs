@@ -12,32 +12,26 @@ sealed partial class Studio
     }
     async Task Dispatch(JsonElement m)
     {
-        var s=active;
+        var selectedSession=active;
         string type=m.Str("type");
         if(runtime&&type is not ("ready" or "window" or "connect" or "disconnect" or "update" or "modbus" or "canopen"))
             throw new UnauthorizedAccessException("专版未授权此操作");
-        if(s.Opening&&type is not ("window" or "ready" or "disconnect"))throw new IOException("通道正在连接");
+        if(selectedSession==null&&type is not ("window" or "ready" or "restore" or "import" or "update"))return;
+        var s=selectedSession!;
+        if(selectedSession?.Opening==true&&type is not ("window" or "ready" or "disconnect"))throw new IOException("通道正在连接");
         switch(type){
             case "window":Window(m.Str("action"));break;
-            case "ready":Init();break;
-            case "remove":{
-                var key=m.Str("id");
-                if(!key.StartsWith("custom-")||!devices.TryGetValue(key,out var item)||item.Opening||item.Recording!=null)throw new IOException("请先停止记录");
-                await item.DisposeAsync();
-                var pathToArchive=Path.Combine(folder,key+".json");
-                if(File.Exists(pathToArchive))File.Move(pathToArchive,pathToArchive+".removed",true);
-                devices.Remove(key);
-                if(item==active)active=devices.Values.First();
-                Init();break;
-            }
+            case "ready":Init(true);break;
+            case "restore":LoadBuiltins(true);active??=devices.Values.FirstOrDefault()!;Init(true);break;
+            case "remove":await Remove(m.Str("id"));break;
             case "select":active=devices[m.Str("id")];Init();break;
             case "connect":{
                 if(s.Replaying)throw new IOException("请先断开回放");
                 var cfg=m.GetProperty("config");
-                if(runtime&&product!.Config.Str("kind")!="demo"&&cfg.Str("kind")!=product.Config.Str("kind"))
-                    throw new IOException("此专版限定通道 "+product.Config.Str("kind"));
+                if(!Allowed(s.Profile,cfg.Str("kind")))throw new IOException("该设备不支持所选接口");
+                cfg=Expand(s.Profile,cfg);
                 await s.Open(cfg);
-                Wire.Save(Path.Combine(folder,s.Profile.Id+".local.json"),s.Config);
+                if(!smoke)Wire.Save(Path.Combine(folder,s.Profile.Id+".local.json"),s.Config);
                 if(active==s){Init();Status("已连接");}
                 break;
             }
@@ -115,7 +109,8 @@ sealed partial class Studio
                 using var dest=new FolderBrowserDialog{Description="选择专版输出的父目录",UseDescriptionForTitle=true};
                 if(dest.ShowDialog(this)!=DialogResult.OK)break;
                 var name=m.Str("name");
-                var executable=await Task.Run(()=>Product.Export(Root,dest.SelectedPath,name,s.Profile,s.Config,s.Page));
+                var selected=devices[m.Str("id",s.Profile.Id)];
+                var executable=await Task.Run(()=>Product.Export(Root,dest.SelectedPath,name,selected.Profile,selected.Config,selected.Page));
                 MessageBox.Show(this,executable,"导出成功");break;
             }
             case "update":

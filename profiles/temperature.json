@@ -1,5 +1,6 @@
 {
-  "version":2, "title":"温度采集器",
+  "version":2,"icon":"temperature",
+  "connections":[{"kind":"demo"},{"kind":"serial","baud":9600,"dataBits":8,"parity":"None","stopBits":1},{"kind":"tcp","host":"127.0.0.1","port":502},{"kind":"server","localIp":"127.0.0.1","port":9000},{"kind":"multicast","host":"239.10.20.30","port":9000,"localPort":9000,"ttl":1}], "title":"温度采集器",
   "signals":[
     {"name":"温度 1","unit":"℃","type":"i16le","offset":0,"scale":0.1},
     {"name":"温度 2","unit":"℃","type":"i16le","offset":2,"scale":0.1},

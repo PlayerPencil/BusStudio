@@ -1,5 +1,11 @@
 {
   "id": "climate",
+  "icon":"climate",
+  "connections":[
+    {"kind":"demo"},
+    {"kind":"serial","serialPort":"COM3","baud":9600,"protocol":"rtu"},
+    {"kind":"tcp","host":"127.0.0.1","port":502,"protocol":"tcp"}
+  ],
   "title": "温湿度监测",
   "version": 2,
   "signals": [

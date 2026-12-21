@@ -29,3 +29,7 @@ foreach ($mode in '--check-profile','--preview-profile') {
 ~~~
 
 查看 profile.png 与 profile-dark.png，检查读数、图表、文字和滚动。工作台中点设备管理旁的 + 选 index.html。更改文件后点“重新加载页面”，变更信号或轮询前先断开实机。验证数据更新与切换主题，不能只看退出码。已导出的独立程序保存页面快照，原目录修改后需要重新导出。
+
+## 0.4 设备页
+
+请先看 [首页、专属图标与连接预设](references/contract.md) 的 0.4 章节。通过首页导入和导出，按实际支持范围设置 connections 及默认波特率、位率和网络地址，验证接口选择范围和专版行为。

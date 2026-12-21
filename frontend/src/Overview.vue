@@ -30,8 +30,8 @@ const series=computed(()=>{
 <template>
 <DevicePage v-if="profile.page" v-bind="p"/><component v-else-if="custom" :is="custom" v-bind="p"/>
 <div v-else class="dashboard">
- <div class="metrics surface" :style="{'--cols':Math.min(4,profile.signals.length)}">
-  <button v-for="(s,i) in profile.signals" :title="s.name+' · 设为左轴'" class="metric" :class="{chosen:left===i}" @click="left=i">
+ <div class="metrics" :style="{'--cols':Math.min(4,profile.signals.length)}">
+  <button v-for="(s,i) in profile.signals" :title="s.name+' · 设为左轴'" class="metric surface" :class="{chosen:left===i}" @click="left=i">
    <div><component :is="icons[i%4]"/>{{s.name}}</div>
    <div class="measure"><b>{{fmt(values[i])}}</b> {{s.unit}}
    <svg v-if="i<12" viewBox="0 0 76 24"><polyline :points="spark(i)" fill="none" :stroke="shades[i%4]" stroke-width="2" stroke-linejoin="round"/></svg></div>
@@ -58,13 +58,14 @@ const series=computed(()=>{
 </template>
 <style scoped>
 .dashboard{display:grid;grid-template-rows:auto minmax(254px,1fr) minmax(174px,31%);gap:var(--gap);height:100%}
-.metrics{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));padding:12px 0;max-height:28vh;overflow:auto;row-gap:12px}
-.metric{display:block;text-align:left;min-width:0;border-radius:0;border:none;border-right:1px solid var(--line);padding:0 clamp(10px,1.8vw,34px);overflow:hidden}
-.metric div{display:flex;gap:9px;align-items:center;white-space:nowrap;font-size:15px;font-weight:500}
-.metric .measure{font-size:17px;gap:5px;margin:5px 0 0 16px}
-.measure b{font-size:clamp(22px,2vw,36px);line-height:1.12;letter-spacing:-.5px}
+.metrics{display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));padding:0;max-height:28vh;overflow:auto;gap:var(--gap)}
+.metric{display:block;text-align:left;min-width:0;padding:clamp(11px,1.5vh,20px) clamp(14px,1.6vw,28px);overflow:hidden}
+.metric div{display:flex;gap:9px;align-items:center;white-space:nowrap;font-size:14px;color:var(--muted);font-weight:500}
+.metric .measure{font-size:15px;gap:7px;margin:8px 0 0}
+.measure b{color:var(--ink);font-weight:600;font-size:clamp(23px,2.2vw,36px);line-height:1.12;letter-spacing:-.5px}
 .measure svg{width:35%;min-width:0;margin-left:auto}
-.chosen div:first-child svg{color:var(--brand)}
+.metric div:first-child svg{color:var(--brand)}.metric:nth-child(2) div:first-child svg{color:var(--blue)}.metric:nth-child(3) div:first-child svg{color:var(--amber)}.chosen{border-color:color-mix(in srgb,var(--brand) 44%,var(--line))}
+.system>div b{font-weight:400;color:var(--muted)}.system>div span{font-size:13px}.summary{color:var(--muted)}
 .lower{display:grid;grid-template-columns:minmax(0,1.75fr) minmax(270px,1fr);gap:var(--gap)}
 .cells,.system{display:flex;flex-direction:column}
 .system .dot{margin-right:6px}.system h3{margin-bottom:8px}
@@ -72,7 +73,7 @@ const series=computed(()=>{
 .system>div b{white-space:nowrap}
 .summary{font-size:clamp(11px,.9vw,14px)}
 .bars{display:flex;align-items:flex-end;gap:1.2%;flex:1;margin:28px 5px 16px;border-bottom:1px solid var(--line);background:repeating-linear-gradient(to top,transparent 0,transparent calc(33% - 1px),var(--line) 33%)}
-.bars div{position:relative;flex:1;min-width:0;text-align:center;background:var(--brand);font-size:clamp(9px,.75vw,12px)}
+.bars div{position:relative;flex:1;min-width:0;text-align:center;border-radius:4px 4px 0 0;background:linear-gradient(var(--brand),color-mix(in srgb,var(--brand) 54%,var(--panel)));font-size:clamp(9px,.75vw,12px)}
 .bars b,.bars span{position:absolute;left:50%;transform:translateX(-50%)}
 .bars b{bottom:calc(100% + 4px)}
 .bars span{top:calc(100% + 4px)}

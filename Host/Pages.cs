@@ -1,6 +1,6 @@
 using System.Text.Json;
 
-record DevicePage(string Html,string Css,string Js)
+record DevicePage(string Html,string Css,string Js,byte[]? Image=null)
 {
     public static DevicePage Read(string folder)
     {
@@ -13,7 +13,17 @@ record DevicePage(string Html,string Css,string Js)
         }
         var html=Part("index.html",true);
         if(string.IsNullOrWhiteSpace(html))throw new InvalidDataException("index.html 为空");
-        return new(html,Part("style.css"),Part("app.js"));
+        var icon=new FileInfo(Path.Combine(folder,"icon.png"));
+        byte[]? image=null;
+        if(icon.Exists){
+            if(icon.Length>262144||icon.Attributes.HasFlag(FileAttributes.ReparsePoint))throw new InvalidDataException("设备图标应小于 256 KiB");
+            image=File.ReadAllBytes(icon.FullName);
+            if(image.Length<24||!image.AsSpan(0,8).SequenceEqual(new byte[]{137,80,78,71,13,10,26,10})||
+               System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(image.AsSpan(16))>1024||
+               System.Buffers.Binary.BinaryPrimitives.ReadUInt32BigEndian(image.AsSpan(20))>1024)
+                throw new InvalidDataException("需使用 1024×1024 以内的 PNG 图标");
+        }
+        return new(html,Part("style.css"),Part("app.js"),image);
     }
     public void Write(string folder)
     {
@@ -21,6 +31,9 @@ record DevicePage(string Html,string Css,string Js)
         File.WriteAllText(Path.Combine(folder,"index.html"),Html);
         File.WriteAllText(Path.Combine(folder,"style.css"),Css);
         File.WriteAllText(Path.Combine(folder,"app.js"),Js);
+        var icon=Path.Combine(folder,"icon.png");
+        if(Image!=null)File.WriteAllBytes(icon,Image);
+        else if(File.Exists(icon))File.Delete(icon);
     }
     public static (Profile profile,DevicePage? page) Open(string path)
     {
@@ -56,11 +69,18 @@ sealed partial class Studio
         if(page==null)throw new InvalidDataException("页面来源无效");
         var next=profile with{Id=s.Profile.Id};
         bool mappingChanged=JsonSerializer.Serialize(next,Wire.Json)!=JsonSerializer.Serialize(s.Profile,Wire.Json);
+        if(s.Replaying)throw new IOException("请先停止回放");
         if(mappingChanged&&s.Connected&&s.Kind!="demo")
             throw new IOException("信号或轮询配置已改变，请先断开设备再重新加载");
         if(mappingChanged&&s.Recording!=null)throw new IOException("请先停止记录");
         page.Write(cache);
         Wire.Save(Path.Combine(folder,next.Id+".json"),next);
+        if(mappingChanged&&!s.Replaying){
+            var config=next.Connections?[0]??s.Config;
+            s.Config=Expand(next,config);s.Connected=s.Kind=="demo";
+            var local=Path.Combine(folder,next.Id+".local.json");
+            if(!smoke)Wire.Save(local,s.Config);
+        }
         s.Profile=next;s.Page=page;
         if(s==active){Init();Notice("已从源目录重新加载");}
         return Task.CompletedTask;

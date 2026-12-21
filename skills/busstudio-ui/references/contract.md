@@ -22,3 +22,22 @@ UTF-8，最大 512 KiB。顶层 version=2、id、title、signals（1..256 项）
 - 原始串口及 TCP 固定帧长用 frameLength。省略或 0 表示按收到的块解析，不适用于需要重组的流。CAN 用十进制 canId 过滤。多帧映射、复杂位域、变长组帧和校验须另行验证宿主能力。
 - Modbus 轮询用 poll={unit,function,address,count,intervalMs}。function 仅 3 或 4，address 为 0 基协议地址，count 为 1..125 个寄存器，间隔 100..60000 ms。宿主提供响应的数据区，首寄存器 offset=0，第二个 offset=2，标准大端。现场选择对应 RTU 或 Modbus TCP。
 - demoHex 为无空格十六进制单帧。demoFrames 为 1..2048 个同格式字符串，模拟模式约每 100 ms 循环播放一帧，优先于 demoHex。00FD0269 按大端乘 0.1 为 25.3 ℃ 和 61.7 %。切到实际通道后不注入模拟帧。
+
+## 0.4 起的首页、专属图标与连接预设
+
+工作台打开首页，点“导入设备”或顶部 ＋。设备详情顶部“重新加载”刷新页面。导出专版在首页选择设备。外部页目录可带 icon.png（最大 256 KiB，宽高各不超过 1024 像素），工作台读取后随页快照导出。没有图片时可在 device.json 用 icon 表示设备类别，battery、motor、temperature、climate 有对应插图，其他使用通用模块。
+
+connections 是允许的接口及默认参数数组。仅列出用户确认支持的接口，每种 kind 至多一项。未指定则工作台允许全部。第一项作为初始选择，除 demo 之外不会自动连接硬件。成功连接后本机记住参数。只支持串口时只写 serial，勿擅自增加 demo。协议和位率是现场可修改的预设。示例中地址及串口号须按现场替换。
+
+~~~json
+"connections": [
+  {"kind":"serial","serialPort":"COM3","baud":115200,"dataBits":8,"parity":"None","stopBits":1,"protocol":"rtu"},
+  {"kind":"can","backend":"pcan","channel":0,"bitrate":500000,"protocol":"canopen"},
+  {"kind":"tcp","host":"192.168.1.10","port":502,"protocol":"tcp"},
+  {"kind":"udp","host":"192.168.1.10","port":9000,"localPort":9001},
+  {"kind":"multicast","host":"239.1.2.3","port":9000,"localIp":"0.0.0.0","localPort":9000,"ttl":1},
+  {"kind":"server","localIp":"127.0.0.1","port":9000}
+]
+~~~
+
+protocol 缺省为 raw，串口 RTU 写 rtu，Modbus TCP 客户端写 tcp。CAN 后端支持 virtual、pcan、zlg、zcan、gcan、slcan、gs_usb。串口 baud 与 CAN bitrate 不通用。用户要离线演示时把 {"kind":"demo"} 放在首位。针对只允许实际连接的页面，预览应显示等待连接，不要填入伪造读数。

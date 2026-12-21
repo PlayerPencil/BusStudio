@@ -48,7 +48,7 @@ const plot=computed(()=>{
     }
     return {i,y,s:props.profile.signals[i],path:chunks.join(''),ticks:Array.from({length:7},(_,k)=>fmt(max-(max-min)*k/6,max-min<.1?4:2))}
   })
-  return {lines,samples,span,t0,ticks:Array.from({length:7},(_,k)=>time(t0+span*k/6))}
+  return {lines,samples,span,t0,ticks:Array.from({length:7},(_,k)=>{const t=t0+span*k/6;return span<6500?time(t).slice(3)+'.'+String(Math.floor(t%1000)).padStart(3,'0'):time(t)})}
 })
 const hovered=computed(()=>{
   if(cursor.value==null||!plot.value.samples.length)return null
@@ -93,11 +93,11 @@ function hover(e:MouseEvent){
 <style scoped>
 .trend{display:flex;flex-direction:column;min-height:254px}
 .plot{margin:34px 64px 30px;position:relative;flex:1;cursor:crosshair;font-size:12px;font-variant-numeric:tabular-nums}
-.gridline{position:absolute;border-top:1px solid var(--line);width:100%}
-.vertical{height:100%;width:0;border-left:1px solid var(--line)}
+.gridline{color:var(--muted);position:absolute;border-top:1px solid var(--line);width:100%}
+.vertical{height:100%;width:0;border-top:none;border-left:1px dashed color-mix(in srgb,var(--line) 70%,transparent)}
 .vertical span{position:absolute;bottom:-22px;transform:translateX(-50%);white-space:nowrap}
 .plot svg{position:absolute;width:100%;height:100%;overflow:visible}
-.axis{position:absolute;top:-8px;bottom:-8px;right:calc(100% + 8px);display:flex;flex-direction:column;justify-content:space-between;text-align:right;line-height:16px}
+.axis{color:var(--muted);position:absolute;top:-8px;bottom:-8px;right:calc(100% + 8px);display:flex;flex-direction:column;justify-content:space-between;text-align:right;line-height:16px}
 .second{left:calc(100% + 8px);right:auto;text-align:left}
 .axislabel{position:absolute;bottom:calc(100% + 5px);width:100%;font-weight:bold}
 .cross{position:absolute;height:100%;border-left:1px dashed var(--muted);pointer-events:none}

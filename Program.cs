@@ -44,7 +44,7 @@ sealed partial class Studio : Form
     bool runtime=>product!=null;
     bool closing,finished,smoke;
     int ticks;
-    internal static JsonElement DefaultConfig=>Wire.Element(new{kind="demo",host="127.0.0.1",port=502,localPort=9000,localIp="0.0.0.0",serialPort="COM1",baud=115200,parity="None",dataBits=8,stopBits=1,protocol="raw",backend="virtual",channel=0,bitrate=500000});
+    internal static JsonElement DefaultConfig=>Wire.Element(new{kind="demo",host="127.0.0.1",port=502,localPort=0,localIp="0.0.0.0",serialPort="COM1",baud=115200,parity="None",dataBits=8,stopBits=1,protocol="raw",backend="virtual",channel=0,bitrate=500000});
 
     readonly bool previewMode;
     public Studio(bool test,string? preview)
@@ -53,6 +53,7 @@ sealed partial class Studio : Form
         folder=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"BusStudio",smoke?"AutomatedChecks":product?.ProductId??"BusStudio");
         Directory.CreateDirectory(folder);
         Text=product?.Name??"BusStudio";
+        Icon=Icon.ExtractAssociatedIcon(Environment.ProcessPath!);
         StartPosition=FormStartPosition.CenterScreen;
         FormBorderStyle=FormBorderStyle.None;
         MaximumSize=Size.Empty;
@@ -70,8 +71,7 @@ sealed partial class Studio : Form
             devices[mapping.Id].Page=page;
         }
         else{
-            foreach(var file in Directory.GetFiles(Path.Combine(Root,"profiles"),"*.json").Order())
-                Register(Profile.Load(file),DefaultConfig);
+            LoadBuiltins();
             if(!smoke)foreach(var file in Directory.GetFiles(folder,"custom-*.json")){
                 try{
                     if(file.EndsWith(".local.json"))continue;
@@ -82,7 +82,7 @@ sealed partial class Studio : Form
                 }catch(Exception e){Trace.WriteLine(e);}
             }
         }
-        active=devices.GetValueOrDefault("battery")??devices.Values.First();
+        active=devices.GetValueOrDefault("battery")??devices.Values.FirstOrDefault()!;
         if(runtime&&Directory.Exists(Path.Combine(Root,"device")))active.Page=DevicePage.Read(Path.Combine(Root,"device"));
         pulse.Tick+=Tick;
         Shown+=Boot;
@@ -97,10 +97,12 @@ sealed partial class Studio : Form
     }
     void Register(Profile p,JsonElement cfg)
     {
+        if(!runtime&&p.Connections!=null)cfg=p.Connections[0];
         var file=Path.Combine(folder,p.Id+".local.json");
-        if(File.Exists(file)){
-            try{var c=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(file));if(c.Str("kind")!="")cfg=c;}catch(JsonException){}
+        if(!smoke&&File.Exists(file)){
+            try{var c=JsonSerializer.Deserialize<JsonElement>(File.ReadAllText(file));if(c.Str("kind")!=""&&Allowed(p,c.Str("kind")))cfg=Expand(p,c);}catch(Exception e) when(e is JsonException or InvalidDataException or FormatException or OverflowException){Trace.WriteLine(e);}
         }
+        cfg=Expand(p,cfg);
         devices[p.Id]=new(p,cfg){Connected=cfg.Str("kind")=="demo"};
     }
     async void Boot(object? sender,EventArgs args)
@@ -139,10 +141,14 @@ sealed partial class Studio : Form
         if(!closing&&view.CoreWebView2!=null)view.CoreWebView2.PostWebMessageAsJson(JsonSerializer.Serialize(value,Wire.Json));
     }
     void Notice(string message)=>Post(new{type="notice",message});
-    void Status(string message)=>Post(new{type="status",message,connected=active.Connected,recording=active.Recording!=null});
-    void Init()
+    void Status(string message)=>Post(new{type="status",message,connected=active?.Connected??false,recording=active?.Recording!=null});
+    object Catalog()=>devices.Values.Select(s=>new{s.Profile.Id,s.Profile.Title,s.Profile.Icon,image=s.Page?.Image,connected=s.Connected,kind=s.Kind,recording=s.Recording!=null,
+            count=s.Profile.Signals.Length,interfaces=s.Profile.Connections?.Select(c=>c.Str("kind"))});
+    void Init(bool home=false)
     {
-        Post(new{type="init",profile=active.Profile,page=active.Page,profiles=devices.Values.Select(s=>new{s.Profile.Id,s.Profile.Title,connected=s.Connected}),runtime,productName=Text,version=VersionText,config=active.Config,ports=SerialPort.GetPortNames(),recording=active.Recording!=null,connected=active.Connected});
+        Post(new{type="init",home=(home||active==null)&&!runtime&&!previewMode,canRestore=hidden.Count>0,
+            profile=active?.Profile,page=active?.Page,profiles=Catalog(),runtime,productName=Text,version=VersionText,config=active?.Config,
+            presets=active==null?null:Presets(active.Profile),ports=SerialPort.GetPortNames(),recording=active?.Recording!=null,connected=active?.Connected??false});
         pulse.Start();
     }
     void Tick(object? sender,EventArgs args)
@@ -151,6 +157,7 @@ sealed partial class Studio : Form
         foreach(var s in devices.Values){
             if(s.Connected&&s.Kind=="demo"&&!s.Replaying&&ticks%2==0)s.TickDemo();
             if(s!=active){
+                if(Interlocked.Exchange(ref s.Message,null)!=null)Post(new{type="catalog",profiles=Catalog()});
                 for(int n=0;n<2048&&s.Frames.Reader.TryRead(out _);n++){}
                 continue;
             }
