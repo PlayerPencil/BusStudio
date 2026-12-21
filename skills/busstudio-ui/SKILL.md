@@ -37,3 +37,7 @@ foreach ($mode in '--check-profile','--preview-profile') {
 ## 0.5 CAN 连接预设
 
 生成 CAN 设备页面请查阅 [自动识别与手动指定](references/contract.md) 的 0.5 章节，适用于 backend、auto、多适配器与离线演示。
+
+## 0.6 多地址设备页
+
+处理多模块聚合、英飞源 V1.08、单独或批量调压时，查阅 [多地址与受限设备驱动](references/contract.md) 的 0.6 章节。仅具备指定驱动的宿主可接受受限控制请求，普通页面与专版仍不可写入设备。

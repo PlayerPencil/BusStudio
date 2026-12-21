@@ -45,3 +45,9 @@ protocol 缺省为 raw，串口 RTU 写 rtu，Modbus TCP 客户端写 tcp。CAN 
 ## 0.5 CAN 自动识别
 
 生成设备连接预设时，优先使用 {"kind":"can","backend":"auto","channel":0,"bitrate":500000,"protocol":"raw"}，示例位率需按设备手册调整。唯一可用目标可自动选中，多个目标需手动指定。自动识别不会检测位率。固定硬件可指定 pcan、zlg、zcan、gcan、slcan 或 gs_usb。上文 0.4 的 virtual 仅供宿主内部测试，生成页面时请勿使用。离线演示请单列 demo 接口。无设备时显示等待连接，避免把演示值当作总线数据。
+
+## 0.6 多地址与受限设备驱动
+
+跨地址、跨命令的应答需要按来源独立聚合。单一 values 快照缺少帧 ID，也可能合并相邻更新。先确认宿主支持具体驱动，不要直接把交错帧按一组偏移量解码。普通页面继续使用只读订阅。
+
+0.6.0 已验证的实例为 driver 取 infypower-v108、CAN raw、经典扩展帧。BusStudio.subscribe 提供 s.infy，包含 running、scanning、busy、readOnly、preview、modules 等。每个模块区分 online、fresh、ready、实测和设定回报。通过 BusStudio.infy('start') 或 BusStudio.infy('stop') 请求宿主确认。仅工作台支持 BusStudio.infy('set',{addresses,mv,ma})，单位为整数毫伏、每台毫安。只在明确的用户操作中请求。不得把页面请求视为硬件成功，须核对回报及超时。禁止在初始化时自动轮询。该接口不适用于其他协议或任意报文。

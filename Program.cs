@@ -162,6 +162,7 @@ sealed partial class Studio : Form
                 for(int n=0;n<2048&&s.Frames.Reader.TryRead(out _);n++){}
                 continue;
             }
+            if(ticks%5==0&&s.Infy is {} infy)Post(infy.Snapshot(previewMode,runtime));
             if(ticks%5==0&&s.Profile.Id.StartsWith("tool-"))Post(s.InstrumentState());
             if(Interlocked.Exchange(ref s.Latest,null) is {} data)Post(data);
             if(Interlocked.Exchange(ref s.CanReply,null) is {} response)Post(new{type="modbus",hex=response});

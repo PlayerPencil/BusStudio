@@ -4,7 +4,7 @@ import {Zap,CircleGauge,Thermometer,BatteryMedium,Layers,ChartColumn,Activity} f
 import Trend from './Trend.vue'
 import DevicePage from './DevicePage.vue'
 import {fmt,type Profile,type Sample} from './bridge'
-const p=defineProps<{profile:Profile,values:(number|null)[],cells:number[],history:Sample[],tick:number,connected:boolean,source:string,last:string,recording:boolean}>()
+const p=defineProps<{infy?:any,profile:Profile,values:(number|null)[],cells:number[],history:Sample[],tick:number,connected:boolean,source:string,last:string,recording:boolean}>()
 const pages=import.meta.glob('./pages/*.vue',{eager:true,import:'default'}) as Record<string,import('vue').Component>
 
 const custom=computed(()=>pages['./pages/'+p.profile.id+'.vue'])

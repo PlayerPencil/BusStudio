@@ -1,0 +1,65 @@
+<main id="station" v-cloak>
+ <header>
+  <div class="title"><span class="logo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M13 6 8 13h4l-1 5 5-7h-4z"/></svg></span>
+   <div><h2>模块总览 <small>CAN · V1.08</small></h2><p>{{preview?'协议样例预览 · 禁止操作':!connected?'等待连接 CAN':running?bus.note:bus.note||'已连接，尚未轮询'}}</p></div>
+  </div>
+  <div class="actions">
+   <button :disabled="!connected||preview||!bus.token||bus.busy" @click="control(running?'stop':'start')">{{running?'停止轮询':'扫描并轮询'}}</button>
+   <button class="primary" :disabled="!available.length||busy" @click="open(available)">{{bus.readOnly?'只读专版':'统一设置 · '+available.length+' 台'}}</button>
+  </div>
+ </header>
+ <div class="notice" v-if="!running">恢复通信可能让原先开机的模块恢复输出。请先核对负载和监控地址，再启动扫描。</div>
+ <section class="summary">
+  <div><span>在线模块</span><strong>{{online.length}} <em>/ {{modules.length}} 台</em></strong></div>
+  <div><span>合计实测电流</span><strong>{{fresh.length?sum(x=>x.current):'—'}} <em>A</em></strong></div>
+  <div><span>合计输出功率</span><strong>{{fresh.length?sum(x=>x.current*x.voltage/1000):'—'}} <em>kW</em></strong></div>
+  <div><span>最高环境温度</span><strong>{{online.length?Math.max(...online.map(x=>x.temperature)):'—'}} <em>°C</em></strong></div>
+  <div><span>告警模块</span><strong :class="{alarm:alarms}">{{alarms}} <em>台</em></strong></div>
+ </section>
+ <div class="line">
+  <div class="filters"><button v-for="t in ['全部','在线','告警','离线']" :class="{active:filter===t}" @click="filter=t">{{t}}</button></div>
+  <span class="grow"></span>
+  <button v-if="chosen.length" @click="chosen=[]">取消选择</button>
+  <button :disabled="!chosen.length||busy" @click="open(chosen)">设置选中 · {{chosen.length}} 台</button>
+ </div>
+ <div v-if="!shown.length" class="empty">
+  <svg viewBox="0 0 168 74" fill="none" stroke="currentColor" stroke-width="1.6">
+   <path d="M84 3v20M26 38V23h116v15M84 23v15"/><circle cx="84" cy="23" r="3" fill="currentColor"/>
+   <g v-for="x in [4,62,120]" :transform="'translate('+x+',38)'"><rect width="44" height="30" rx="5"/><path d="M8 8v14m5-14v14m5-14v14m5-14v14"/><circle cx="35" cy="11" r="2.5"/></g>
+  </svg>
+  <h3>{{modules.length?'没有符合筛选条件的模块':running?'正在查找模块':connected?'准备扫描模块':'连接后按地址显示模块'}}</h3>
+  <p>{{modules.length?'可切换到全部查看':running?'扫描地址 0–59，请检查位率、通道和模块地址。':connected?'点击右上方“扫描并轮询”，确认后开始查询。':'点击窗口右上角“连接”。默认经典 CAN · 125 kbps · 监控地址 0xF0'}}</p>
+ </div>
+ <section class="cards">
+  <article v-for="m in shown" :key="m.address" :class="{chosen:chosen.includes(m.address),offline:!m.online}">
+   <div class="head">
+    <label><input type="checkbox" v-model="chosen" :value="m.address" :disabled="!m.ready||busy">模块 {{pad(m.address)}}</label>
+    <small>组 {{m.group}} · 0x{{m.address.toString(16).toUpperCase().padStart(2,'0')}}</small>
+    <span class="grow"></span><b class="badge" :class="{fault:issues(m).length&&m.online,live:m.online&&!m.off}">{{!m.online?'离线':issues(m).length?'告警':m.off?'关机':'开机'}}</b>
+   </div>
+   <div class="measure">
+    <div><span>输出电压</span><strong>{{num(m.fresh?m.voltage:null)}} <em>V</em></strong></div>
+    <div><span>输出电流</span><strong>{{num(m.fresh?m.current:null)}} <em>A</em></strong></div>
+   </div>
+   <div class="bar"><i :style="{width:m.fresh&&m.watts?Math.min(100,m.voltage*m.current/m.watts*100)+'%':'0'}"></i></div>
+   <div class="row"><span>输出功率</span><b>{{num(m.fresh?m.voltage*m.current/1000+1e-10:null)}} kW</b><span class="grow"></span><b>{{m.online?m.temperature:'—'}} °C</b></div>
+   <div class="row"><span>模块能力</span><span class="grow"></span>{{m.maxV?m.minV+'–'+m.maxV+' V · '+m.maxA+' A · '+m.watts/1000+' kW':'等待读取'}}</div>
+   <div class="row"><span>外部电压 / 允许电流</span><span class="grow"></span>{{num(m.online?m.external:null)}} V / {{num(m.online?m.available:null)}} A</div>
+   <div class="row"><span>设定回报</span><span class="grow"></span>{{num(m.setV)}} V / {{num(m.setA)}} A</div>
+   <p v-if="m.online&&issues(m).length" class="alarm">{{issues(m).join(' · ')}}</p>
+   <footer><small :class="{alarm:/差异|超时|拒绝|未发送/.test(m.result)}">{{m.online?m.result||('状态更新于 '+m.age+' 秒前'):'状态已过期'}}</small><button :disabled="!m.ready||busy" @click="open([m.address])">单独设置</button></footer>
+  </article>
+ </section>
+ <p v-if="running" class="foot">合计仅含 {{fresh.length}} 台有有效读数的模块。切换页面后继续轮询。停止轮询或断开通信不会主动关机。新增或更换模块后请重新扫描。</p>
+ <dialog ref="modal">
+  <form @submit.prevent="submit">
+   <h2>{{targets.length===1?'单模块设置':'统一设置'}} · {{targets.length}} 台</h2>
+   <p>目标地址 {{targets.map(pad).join('、')}}</p>
+   <div class="inputs"><label>输出电压 (V)<input required type="number" step="0.001" min="0.001" v-model.number="voltage"></label>
+   <label>每台限流 (A)<input required type="number" step="0.001" min="0.001" v-model.number="current"></label></div>
+   <p class="notice">将逐台发送相同电压与每台限流，不改变开关机状态。请核对各模块型号、电流下限及并联接线。开机中的模块可能立即改变输出。</p>
+   <p class="alarm" v-if="warning">{{warning}}</p>
+   <div class="actions"><button type="button" @click="modal.close()">取消</button><button class="primary" :disabled="busy||!!warning||!voltage||!current">核对并下发</button></div>
+  </form>
+ </dialog>
+</main>

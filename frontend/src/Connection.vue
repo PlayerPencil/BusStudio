@@ -2,7 +2,7 @@
 import {RefreshCw,ChevronDown} from 'lucide-vue-next'
 import {reactive,computed,onMounted,watch} from 'vue'
 import {send,kinds,backends,type Config} from './bridge'
-const props=defineProps<{config:Config,inline?:boolean,connected?:boolean,ports:import("./bridge").SerialChoice[],presets:Config[],defaults:Config,hardware:any[],scanNote:string,tool:string}>()
+const props=defineProps<{config:Config,infyDevice?:boolean,inline?:boolean,connected?:boolean,ports:import("./bridge").SerialChoice[],presets:Config[],defaults:Config,hardware:any[],scanNote:string,tool:string}>()
 const emit=defineEmits(['close','missing','draft'])
 const c=reactive({handshake:'None',...props.config})
 const selected=computed(()=>props.ports.find(p=>p.port===c.serialPort))
@@ -15,12 +15,12 @@ function choose(a:any){
  if(a.deviceType)c.deviceType=a.deviceType
  if(a.serialPort)c.serialPort=a.serialPort
 }
-const fdCapable=computed(()=>['zcan','auto'].includes(c.backend))
+const fdCapable=computed(()=>!props.infyDevice&&['zcan','auto'].includes(c.backend))
 const serial=computed(()=>c.kind==='serial'||c.kind==='can'&&c.backend==='slcan')
 watch(c,()=>{if(props.inline)emit('draft',{...c})},{immediate:true})
 watch(()=>serial.value&&!selected.value,missing=>{if(props.inline)emit('missing',missing)},{immediate:true})
 const udp=computed(()=>['udp','multicast'].includes(c.kind))
-const protocols=computed(()=>c.kind==='can'?['raw','canopen']:c.kind==='serial'?['raw','rtu']:c.kind==='tcp'?['raw','tcp']:['raw'])
+const protocols=computed(()=>props.infyDevice?['raw']:c.kind==='can'?['raw','canopen']:c.kind==='serial'?['raw','rtu']:c.kind==='tcp'?['raw','tcp']:['raw'])
 const choices=computed(()=>Object.entries(kinds).filter(([k])=>!props.presets.length||props.presets.some(x=>x.kind===k)))
 function preset(){
  const kind=c.kind

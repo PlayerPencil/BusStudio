@@ -38,7 +38,7 @@ const shown=computed(()=> (frozen.value||frames.value).filter(f=> !filter.value|
 const source=computed(()=>{
  const c=terminal.value&&!connected.value&&draftConfig.value?draftConfig.value:config.value
  switch(c.kind){
-  case 'can': return (c.backend==='auto'&&hardware.value.filter(a=>a.available).length===1?hardware.value.find(a=>a.available).name:backends[c.backend])+' · '+c.bitrate/1000+' kbps'
+  case 'can': return (c.backend==='auto'&&hardware.value.filter(a=>a.available).length===1?hardware.value.find(a=>a.available).name:backends[c.backend]||'样例预览')+' · '+c.bitrate/1000+' kbps'
   case 'serial':return c.serialPort+' · '+c.baud
   case 'server':return 'TCP · '+c.localIp+':'+c.port
   case 'demo':return '离线模拟'
@@ -51,12 +51,13 @@ function reset(){
  frames.value=[];frozen.value=null;mapped.value={};entries.value={};reply.value=''
 }
 const tool=computed(()=>profile.value?.id.startsWith('tool-')&&!runtime.value?profile.value.id:'')
+const infy=shallowRef<any>()
 const portMissing=ref(false),draftConfig=shallowRef<Config>()
 const terminal=computed(()=>['tool-can','tool-serial','tool-network'].includes(tool.value))
 const rtu=computed(()=>tool.value==='tool-master'||tool.value==='tool-slave')
 const devices=computed(()=>profiles.value.filter(d=>!d.id.startsWith('tool-')))
 const primaryPage=computed(()=>tool.value?'调试控制台':'运行概览')
-const menus=computed(()=>tool.value?['调试控制台',...(terminal.value?['连接参数']:[]),...(tool.value==='tool-can'?['CANopen']:[]),'事件记录']:['运行概览','信号数据','参数配置','事件记录'])
+const menus=computed(()=>profile.value?.driver==='infypower-v108'?['运行概览','事件记录']:tool.value?['调试控制台',...(terminal.value?['连接参数']:[]),...(tool.value==='tool-can'?['CANopen']:[]),'事件记录']:['运行概览','信号数据','参数配置','事件记录'])
 function validateConnection(e:MouseEvent){
  const form=document.querySelector<HTMLFormElement>('#terminal-config')
  if(form&&!form.checkValidity()){
@@ -101,9 +102,10 @@ function receive(m:any){
    ready.value=true;home.value=!!m.home;canRestore.value=!!m.canRestore
    presets.value=m.presets||[];tabs.value=tabs.value.filter(id=>m.profiles.some((d:any)=>d.id===id))
    if(!m.home&&m.profile&&!m.runtime)pin(m.profile.id)
-   reset();logPath.value="";profile.value=m.profile?{...m.profile,page:m.page,sourceKind:m.config?.kind}:undefined;profiles.value=m.profiles||[];runtime.value=!!m.runtime;version.value=m.version;productName.value=m.productName||m.profile?.title
+   infy.value=undefined;reset();logPath.value="";profile.value=m.profile?{...m.profile,page:m.page,sourceKind:m.config?.kind}:undefined;profiles.value=m.profiles||[];runtime.value=!!m.runtime;version.value=m.version;productName.value=m.productName||m.profile?.title
    config.value={...defaults,...m.config};ports.value=m.ports||[];connected.value=m.connected;recording.value=m.recording
    state.value={};bank.value=undefined;result.value=undefined;page.value=primaryPage.value;product.value=m.profile?.title||"";break
+  case 'infy':if(profile.value?.id===m.id)infy.value=m;break
   case 'instrument':state.value=m;break
   case 'ports':ports.value=m.ports;break
   case 'adapters':hardware.value=m.adapters;scanNote.value=m.error||(m.adapters.length?'':'未识别到 CAN 设备，可手动指定适配器');break
@@ -203,7 +205,7 @@ onMounted(async()=>{
     </section>
    <DebugTerminal v-show="page==='调试控制台'" :key="tool" :config="connected?config:draftConfig||config" v-bind="{connected,frames,rx,tx,mapped}" :peers="state.peers" :scheduled="state.scheduled" :sent-count="state.sentCount" @clear="frames=[]"/>
    </template>
-   <Overview v-if="page==='运行概览'" :key="session" v-bind="{profile,values,cells,history,tick,connected,recording,source,last}"/>
+   <Overview :infy="infy" v-if="page==='运行概览'" :key="session" v-bind="{profile,values,cells,history,tick,connected,recording,source,last}"/>
    <Parameters v-else-if="page==='参数配置'||page==='CANopen'" v-bind="{runtime,config,connected,reply,entries}"/>
    <section v-else-if="page==='信号数据'" class="surface">
     <h3>信号数据 · {{profile.signals.length}} 项</h3><Analysis :key="session" v-bind="{profile,history,runtime}"/>
@@ -212,13 +214,13 @@ onMounted(async()=>{
    </section>
    <section v-else-if="page==='报文监控'&&!runtime" class="surface">
     <div class="flex"><h3><Terminal/>报文监控</h3><span class="spacer"/><input v-model.trim="filter" placeholder="筛选方向、ID 或数据"><button @click="frozen=frozen?null:frames"><Play v-if="frozen"/><Pause v-else/>{{frozen?'继续':'暂停'}}</button><button @click="frames=[];frozen=null">清空</button><button @click="send('saveLog')">另存报文</button><button v-if="config.kind==='can'" @click="send('importMap')">导入 DBC / EDS</button></div>
-    <div class="flex row"><input v-if="config.kind==='can'" v-model="canId" aria-label="CAN ID" placeholder="CAN ID (HEX)"><input class="spacer" v-model="sendHex" placeholder="十六进制数据，例如 01 03 00 00"><button class="primary" :disabled="!connected||config.kind==='demo'" @click="transmit">发送</button></div>
+    <div v-if="profile.driver!=='infypower-v108'" class="flex row"><input v-if="config.kind==='can'" v-model="canId" aria-label="CAN ID" placeholder="CAN ID (HEX)"><input class="spacer" v-model="sendHex" placeholder="十六进制数据，例如 01 03 00 00"><button class="primary" :disabled="!connected||config.kind==='demo'" @click="transmit">发送</button></div>
     <div class="cellgrid"><span v-for="(n,k) in mapped">{{k}}　{{fmt(n)}}</span></div>
     <small>缓存最近 2,000 条，显示最新 200 条匹配报文</small>
     <table><thead><tr><th>时间</th><th>方向</th><th>标识</th><th>数据 (HEX)</th></tr></thead><tbody><tr v-for="f in shown"><td>{{f.time}}</td><td>{{f.dir}}</td><td>{{f.id}}</td><td><code>{{f.hex}}</code></td></tr></tbody></table>
    </section>
    <section v-else-if="page==='数据记录'||page==='事件记录'" class="surface">
-    <div v-if="page==='数据记录'&&!runtime"><div class="flex"><h3>数据记录</h3><span class="spacer"/><button @click="send('openLog')">打开记录目录</button><button @click="send('replay')">回放 CSV</button><button @click="send('saveLog')">另存报文</button></div><p>{{logPath||'点击“开始记录”保存实时数据。'}}</p></div>
+    <div v-if="page==='数据记录'&&!runtime"><div class="flex"><h3>数据记录</h3><span class="spacer"/><button @click="send('openLog')">打开记录目录</button><button v-if="profile.driver!=='infypower-v108'" @click="send('replay')">回放 CSV</button><button @click="send('saveLog')">另存报文</button></div><p>{{logPath||'点击“开始记录”保存实时数据。'}}</p></div>
     <h3>事件记录</h3><p v-if="!logs.length" class="muted">暂无事件</p><p v-for="msg in logs">{{msg}}</p>
    </section>
   </div>
@@ -229,7 +231,7 @@ onMounted(async()=>{
 <footer v-else class="flex" title="当前页面每秒接收的报文数"><span><ArrowDown/> RX {{rx}} fps</span><span><ArrowUp/> TX {{tx}} fps</span><span class="spacer"/>{{clock}}</footer>
 <dialog ref="modal" @close="dialog=''">
  <div class="flex modalhead"><h3>{{dialog}}</h3><span class="spacer"/><button class="flat" @click="close"><X/></button></div>
- <Connection :hardware="hardware" :scan-note="scanNote" :tool="tool" :presets="presets" :defaults="defaults" v-if="dialog==='连接设置'" :config="config" :ports="ports" @close="close"/>
+ <Connection :infy-device="profile?.driver==='infypower-v108'" :hardware="hardware" :scan-note="scanNote" :tool="tool" :presets="presets" :defaults="defaults" v-if="dialog==='连接设置'" :config="config" :ports="ports" @close="close"/>
  <div v-if="dialog==='设置'" class="stack">
  <label>显示主题<select v-model="theme"><option value="system">跟随系统</option><option value="light">亮色</option><option value="dark">暗色</option></select></label>
  <button v-if="!home" @click="dialog='连接设置'"><Link2/>连接设置</button>

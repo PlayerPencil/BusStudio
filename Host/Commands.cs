@@ -14,12 +14,14 @@ sealed partial class Studio
     {
         var selectedSession=active;
         string type=m.Str("type");
-        if(runtime&&type is not ("scan" or "ready" or "window" or "connect" or "disconnect" or "update" or "modbus" or "canopen"))
+        if(runtime&&type is not ("infy" or "scan" or "ready" or "window" or "connect" or "disconnect" or "update" or "modbus" or "canopen"))
             throw new UnauthorizedAccessException("专版未授权此操作");
         if(selectedSession==null&&type is not ("window" or "ready" or "restore" or "import" or "update"))return;
         var s=selectedSession!;
         if(selectedSession?.Opening==true&&type is not ("window" or "ready" or "disconnect"))throw new IOException("通道正在连接");
+        if(selectedSession?.Profile.Driver==InfyBus.Key&&type is "send" or "canopen" or "replay")throw new IOException("请使用模块页面中的受限操作");
         switch(type){
+            case "infy":InfyCommand(s,m);break;
             case "scan":case "schedule":case "stopSchedule":case "slave":case "lines":
                 await InstrumentCommand(s,type,m);break;
             case "window":Window(m.Str("action"));break;
@@ -32,6 +34,8 @@ sealed partial class Studio
                 var cfg=m.GetProperty("config");
                 if(!Allowed(s.Profile,cfg.Str("kind")))throw new IOException("该设备不支持所选接口");
                 cfg=Expand(s.Profile,cfg);
+                if(s.Profile.Driver==InfyBus.Key&&(cfg.Str("kind")!="can"||cfg.Str("fd")=="True"||cfg.Str("protocol")!="raw"))
+                    throw new IOException("英飞源设备需要经典 CAN 原始帧");
                 await s.Open(cfg);
                 if(!smoke)Wire.Save(Path.Combine(folder,s.Profile.Id+".local.json"),s.Config);
                 if(active==s){Init();Status("已连接");}

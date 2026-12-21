@@ -48,7 +48,7 @@ record Signal(string Name,int Offset,string Type,double Scale,string Unit,string
     }
 }
 record Poll(byte Unit,byte Function,ushort Address,ushort Count,int IntervalMs=500);
-record Profile(int Version,string Title,Signal[] Signals,string Id="",int FrameLength=0,uint? CanId=null,Poll? Poll=null,string? DemoHex=null,string[]? DemoFrames=null,JsonElement[]? Connections=null,string? Icon=null)
+record Profile(int Version,string Title,Signal[] Signals,string Id="",int FrameLength=0,uint? CanId=null,Poll? Poll=null,string? DemoHex=null,string[]? DemoFrames=null,JsonElement[]? Connections=null,string? Icon=null,string? Driver=null)
 {
     public static Profile Load(string file)
     {

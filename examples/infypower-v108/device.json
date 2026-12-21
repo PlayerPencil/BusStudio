@@ -1,0 +1,34 @@
+{
+  "version": 2,
+  "id": "infypower-v108",
+  "title": "英飞源充电模块",
+  "driver": "infypower-v108",
+  "connections": [
+    {
+      "kind": "can",
+      "backend": "auto",
+      "channel": 0,
+      "protocol": "raw",
+      "bitrate": 125000,
+      "fd": false
+    }
+  ],
+  "signals": [
+    {
+      "id": "voltage",
+      "name": "输出电压",
+      "offset": 0,
+      "type": "u32be",
+      "scale": 0.001,
+      "unit": "V"
+    },
+    {
+      "id": "current",
+      "name": "输出电流",
+      "offset": 4,
+      "type": "u32be",
+      "scale": 0.001,
+      "unit": "A"
+    }
+  ]
+}
